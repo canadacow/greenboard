@@ -510,6 +510,20 @@ void IC_8088::set_flags(int new_flags) {
 }
 
 void IC_8088::set_opcode(uint8_t opcode) {
+    // Undocumented 8088 opcode aliases -- the decoder collapses these
+    // rows (confirmed by microcode analysis; period CPU-detection code
+    // relies on them):
+    //   60h-6Fh -> 70h-7Fh (short Jcc)
+    //   C0h/C1h -> C2h/C3h (RET imm16 / RET)
+    //   C8h/C9h -> CAh/CBh (RETF imm16 / RETF)
+    // The 186+ encodings at these bytes (PUSHA/POPA, shift-by-imm8,
+    // PUSH imm, ENTER/LEAVE) do NOT exist on an 8088: software built
+    // with them (e.g. stock CTMOUSE 2.1b4's PUSHA-framed IRQ handler)
+    // misbehaves here exactly as it does on real hardware.
+    if (opcode >= 0x60 && opcode <= 0x6F)
+        opcode += 0x10;
+    else if (opcode == 0xC0 || opcode == 0xC1 || opcode == 0xC8 || opcode == 0xC9)
+        opcode += 2;
     xlat_opcode_id_ = TABLE[TABLE_XLAT_OPCODE][raw_opcode_id_ = opcode];
     extra_ = TABLE[TABLE_XLAT_SUBFUNCTION][opcode];
     i_mod_size_ = TABLE[TABLE_I_MOD_SIZE][opcode];

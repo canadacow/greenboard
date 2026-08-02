@@ -33,6 +33,18 @@
 ;   [0508] = 0x0005   Final accumulated Y (-10 +15)
 ;   [050A] = 0x0002   Final buttons (right down, left up)
 ;   [050C] = 0x0001   At least two packets serviced by the driver
+;   [0510] = 0x0001   ISR entry count sane (one interrupt per byte:
+;                     7 bytes total; storming = re-entry on EOI while
+;                     the IRQ line is still high, the CuteMouse hang)
+;
+; FLOOD PHASE (marker 3): reproduces the resident-driver situation at
+; the DOS prompt -- a periodic IRQ0 timer (PIT ch0, BIOS-style INT 8
+; handler) interleaving with a continuous stream of mouse packets,
+; serviced by the EOI-first ISR that also burns time like a cursor
+; redraw does. The machine must survive ~40 packets of streaming:
+;   [0512] = 0x0001   Flood: 40+ packets serviced
+;   [0514] = 0x0001   Flood: timer kept ticking (8+ INT 8s)
+;   [0516] = 0x0001   Flood: ISR count sane (~3/packet, no storm)
 
 ; @name Serial mouse (driver + polling app)
 ; @expect 0500 0001 Driver online (ident 'M' via IRQ4)
@@ -42,6 +54,10 @@
 ; @expect 0508 0005 Final Y = +5
 ; @expect 050A 0002 Final buttons = right only
 ; @expect 050C 0001 Two+ packets serviced
+; @expect 0510 0001 ISR count sane (no interrupt storm)
+; @expect 0512 0001 Flood: 40+ packets streamed
+; @expect 0514 0001 Flood: timer kept ticking
+; @expect 0516 0001 Flood: no interrupt storm
 
 cpu 8086
 org 0x0100
@@ -64,6 +80,8 @@ DRV_COUNT   equ 0x0607      ; byte: packets serviced
 DRV_PHASE   equ 0x0608      ; byte: bytes collected of current packet
 DRV_B1      equ 0x0609      ; byte: packet byte 1
 DRV_B2      equ 0x060A      ; byte: packet byte 2
+DRV_ISRCNT  equ 0x060C      ; word: ISR entries (one per byte on real HW)
+TICKS       equ 0x060E      ; word: INT 8 (IRQ0 timer) tick count
 
 MARKER      equ 0x05F0      ; harness injection stage marker
 
@@ -86,16 +104,24 @@ MARKER      equ 0x05F0      ; harness injection stage marker
     mov word [0x0508], 0
     mov word [0x050A], 0
     mov word [0x050C], 0
+    mov word [0x0510], 0
+    mov word [0x0512], 0
+    mov word [0x0514], 0
+    mov word [0x0516], 0
     mov word [DRV_ONLINE], 0    ; online + ident
     mov word [DRV_X], 0
     mov word [DRV_Y], 0
     mov word [DRV_BTN], 0       ; buttons + count
     mov word [DRV_PHASE], 0
+    mov word [DRV_ISRCNT], 0
+    mov word [TICKS], 0
     mov byte [MARKER], 0
 
-    ; ---- 1. Install the driver ----
+    ; ---- 1. Install the driver (and a BIOS-style timer tick) ----
     mov word [0x0C*4],   mouse_driver_isr
     mov word [0x0C*4+2], 0x0100
+    mov word [0x08*4],   timer_isr
+    mov word [0x08*4+2], 0x0100
 
     mov al, 0x13                ; PIC: edge, single, ICW4, base 8
     out PIC_CMD, al
@@ -103,8 +129,16 @@ MARKER      equ 0x05F0      ; harness injection stage marker
     out PIC_DATA, al
     mov al, 0x01
     out PIC_DATA, al
-    mov al, 0xEF                ; unmask IRQ4 only
+    mov al, 0xEE                ; unmask IRQ0 (timer) + IRQ4 (mouse)
     out PIC_DATA, al
+
+    ; PIT channel 0, mode 3, divisor 65536 -> the BIOS's 18.2 Hz tick,
+    ; running concurrently with the mouse stream like at a DOS prompt.
+    mov al, 0x36
+    out 0x43, al
+    mov al, 0x00
+    out 0x40, al
+    out 0x40, al
 
     ; ---- 2. Start the driver: program the UART, power the mouse ----
     ; (Ports above 0xFF need the DX-indirect OUT/IN form.)
@@ -189,14 +223,69 @@ MARKER      equ 0x05F0      ; harness injection stage marker
     jb .done
     mov word [0x050C], 1
 
+    ; ISR count sanity: 7 data bytes (ident + 2x3 packet bytes) should
+    ; mean ~7 interrupts. Allow slack, but a storm blows way past it.
+    mov ax, [DRV_ISRCNT]
+    cmp ax, 16
+    ja .flood
+    mov word [0x0510], 1
+
+.flood:
+    ; ---- 7. Flood: continuous stream + live timer, like the prompt ----
+    ; Harness injects motion continuously while marker=3. Foreground
+    ; just polls driver state (a busy DOS prompt); IRQ0 and IRQ4
+    ; interleave freely against the EOI-first ISR.
+    mov byte [MARKER], 3
+
+    mov bx, 12                  ; outer timeout (~12 x 0.3s of polling)
+.flood_outer:
+    mov cx, 0xFFFF
+.flood_wait:
+    cmp byte [DRV_COUNT], 42    ; 2 from the moves + 40 streamed
+    jae .flood_done
+    loop .flood_wait
+    dec bx
+    jnz .flood_outer
+    jmp .flood_record           ; timeout: record what happened anyway
+.flood_done:
+    mov word [0x0512], 1
+
+.flood_record:
+    cmp word [TICKS], 8         ; ~0.9s of streaming = 16+ ticks; ask 8
+    jb .no_ticks
+    mov word [0x0514], 1
+.no_ticks:
+    ; ~3 interrupts per packet plus ident + slack; a storm dwarfs this.
+    mov ax, [DRV_ISRCNT]
+    cmp ax, 400
+    ja .done
+    mov word [0x0516], 1
+
 .done:
     cli
     int3
 
 ; =====================================================================
-; DRIVER -- IRQ4 ISR. Driver work only: no test logic, no result
-; writes. Reads UART bytes, tracks ident, syncs and assembles packets,
-; accumulates movement into the driver state block.
+; TIMER -- IRQ0 ISR, BIOS INT 8 style: count the tick, EOI, out.
+; =====================================================================
+timer_isr:
+    push ax
+    push ds
+    xor ax, ax
+    mov ds, ax
+    inc word [TICKS]
+    mov al, 0x20
+    out PIC_CMD, al
+    pop ds
+    pop ax
+    iret
+
+; =====================================================================
+; DRIVER -- IRQ4 ISR, mirroring CuteMouse's interrupt discipline
+; exactly: EOI FIRST (while the IRQ line may still be high -- a real
+; edge-triggered 8259A must not re-interrupt on a line that merely
+; stays high), then one LSR read, then one UNCONDITIONAL RBR read, one
+; byte processed per interrupt. Driver work only: no test logic.
 ; =====================================================================
 mouse_driver_isr:
     push ax
@@ -207,14 +296,26 @@ mouse_driver_isr:
     xor ax, ax
     mov ds, ax
 
-.drain:
+    inc word [DRV_ISRCNT]
+    ; Storm guard: real hardware takes exactly one interrupt per
+    ; received byte. If we are being re-entered wildly, park the CPU
+    ; so the harness reports promptly instead of timing out.
+    cmp word [DRV_ISRCNT], 900
+    jb .no_storm
+    int3
+.no_storm:
+
+    ; CuteMouse order: EOI before touching the UART.
+    mov al, 0x20
+    out PIC_CMD, al
+
     mov dx, COM1_LSR
     in al, dx
-    test al, 1                  ; data ready?
-    jz .out
-
+    mov ah, al                  ; keep LSR
     mov dx, COM1_RBR
-    in al, dx
+    in al, dx                   ; ALWAYS read RBR (CuteMouse does)
+    test ah, 1                  ; was data actually ready?
+    jz .out
 
     cmp byte [DRV_ONLINE], 1
     je .packet_engine
@@ -222,10 +323,10 @@ mouse_driver_isr:
     ; Detection phase: first byte after power-on is the ident.
     mov [DRV_IDENT], al
     cmp al, 0x4D                ; 'M' = Microsoft mouse present
-    jne .drain
+    jne .out
     mov byte [DRV_ONLINE], 1
     mov byte [DRV_PHASE], 0
-    jmp .drain
+    jmp .out
 
 .packet_engine:
     ; Sync: bit 6 set = first byte of a packet, always resync on it.
@@ -233,19 +334,19 @@ mouse_driver_isr:
     jz .data_byte
     mov [DRV_B1], al
     mov byte [DRV_PHASE], 1
-    jmp .drain
+    jmp .out
 
 .data_byte:
     cmp byte [DRV_PHASE], 1
     je .second
     cmp byte [DRV_PHASE], 2
     je .third
-    jmp .drain                  ; stray byte with no sync: drop
+    jmp .out                    ; stray byte with no sync: drop
 
 .second:
     mov [DRV_B2], al
     mov byte [DRV_PHASE], 2
-    jmp .drain
+    jmp .out
 
 .third:
     ; Full packet: byte1=[DRV_B1] byte2=[DRV_B2] byte3=AL. Decode.
@@ -287,11 +388,16 @@ mouse_driver_isr:
 
     inc byte [DRV_COUNT]
     mov byte [DRV_PHASE], 0
-    jmp .drain
+
+    ; Cursor-redraw stand-in: CuteMouse's handler spends real time
+    ; updating the screen after a completed packet, with EOI already
+    ; sent -- keep that hazard window open here too (~0.6 ms).
+    mov cx, 150
+.redraw_burn:
+    nop
+    loop .redraw_burn
 
 .out:
-    mov al, 0x20                ; EOI
-    out PIC_CMD, al
     pop ds
     pop dx
     pop cx

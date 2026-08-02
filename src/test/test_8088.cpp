@@ -192,6 +192,7 @@ int main() {
         "io_floppy",
         "speaker",
         "mouse",
+        "aliases",
         "memw_no_io",
         "post_cpu",
         "post_cass",
@@ -366,6 +367,12 @@ int main() {
                     } else if (marker == 2 && injected_upto < 2) {
                         mouse.host_update(5, 15, /*left=*/false, /*right=*/true);
                         injected_upto = 2;
+                    } else if (marker == 3) {
+                        // Flood: continuous small motion, like a user
+                        // dragging the mouse -- injected every polling
+                        // pass (~100us); the device coalesces into a
+                        // steady packet stream.
+                        mouse.host_update(3, 1, /*left=*/true, /*right=*/false);
                     }
                 }
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
