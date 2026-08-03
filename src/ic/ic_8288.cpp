@@ -54,6 +54,16 @@ void IC_8288::install(Socket& socket) {
     Signal* vcc = socket.pin_signal(20);
     if (vcc) vcc->connect(this);
 
+    // Command strobe lookup by bus cycle (Passive/Halt -> dummy pin).
+    cmd_pin_[(int)BusCycle::Passive] = Pin{};
+    cmd_pin_[(int)BusCycle::INTA]    = pin_inta_;
+    cmd_pin_[(int)BusCycle::IOR]     = pin_ior_;
+    cmd_pin_[(int)BusCycle::IOW]     = pin_iow_;
+    cmd_pin_[(int)BusCycle::Halt]    = Pin{};
+    cmd_pin_[(int)BusCycle::Fetch]   = pin_memr_;
+    cmd_pin_[(int)BusCycle::MemR]    = pin_memr_;
+    cmd_pin_[(int)BusCycle::MemW]    = pin_memw_;
+
     // Pin directions for wiring visualization.
     declare_input(pin_clk_);
     declare_input(pin_s0_); declare_input(pin_s1_);
@@ -89,17 +99,19 @@ IC_8288::BusCycle IC_8288::decode_status() const {
     //
     // The table uses pin-level values (0=Low on pin = active).
     // Our booleans s0/s1/s2 are true when the pin is active (Low).
-    int code = (s2 ? 4 : 0) | (s1 ? 2 : 0) | (s0 ? 1 : 0);
-    switch (code) {
-        case 7: return BusCycle::INTA;    // all active
-        case 6: return BusCycle::IOR;     // s2+s1 active, s0 inactive
-        case 5: return BusCycle::IOW;     // s2+s0 active, s1 inactive
-        case 4: return BusCycle::Halt;    // s2 active only
-        case 3: return BusCycle::Fetch;   // s1+s0 active, s2 inactive
-        case 2: return BusCycle::MemR;    // s1 active only
-        case 1: return BusCycle::MemW;    // s0 active only
-        default: return BusCycle::Passive; // none active
-    }
+    // Branchless: index a table instead of an 8-way switch.
+    static constexpr BusCycle kDecode[8] = {
+        BusCycle::Passive,  // 0: none active
+        BusCycle::MemW,     // 1: s0 active only
+        BusCycle::MemR,     // 2: s1 active only
+        BusCycle::Fetch,    // 3: s1+s0 active
+        BusCycle::Halt,     // 4: s2 active only
+        BusCycle::IOW,      // 5: s2+s0 active
+        BusCycle::IOR,      // 6: s2+s1 active
+        BusCycle::INTA,     // 7: all active
+    };
+    int code = (int(s2) << 2) | (int(s1) << 1) | int(s0);
+    return kDecode[code];
 }
 void IC_8288::set_xcvr(IC_74S245* u8, IC_74S245* u13, IC_74S245* u12, IC_74S245* u14) {
     xcvr_ = u8;
@@ -176,15 +188,7 @@ void IC_8288::on_clk_rising() {
             inhibited_ = false;
             if (cycle_ != BusCycle::Passive && cycle_ != BusCycle::Halt) {
                 commanding_ = true;
-                switch (cycle_) {
-                    case BusCycle::INTA:  pin_inta_.drive(Level::Low); break;
-                    case BusCycle::IOR:   pin_ior_.drive(Level::Low);  break;
-                    case BusCycle::IOW:   pin_iow_.drive(Level::Low);  break;
-                    case BusCycle::Fetch:
-                    case BusCycle::MemR:  pin_memr_.drive(Level::Low); break;
-                    case BusCycle::MemW:  pin_memw_.drive(Level::Low); break;
-                    default: break;
-                }
+                cmd_pin_[(int)cycle_].drive(Level::Low);
                 pin_den_.drive(Level::Low);
                 nudge_xcvr();
             }
@@ -248,15 +252,7 @@ void IC_8288::on_clk_rising() {
         pin_ale_.drive(Level::Low);
         bool cen = pin_cen_.level() == Level::High;
         if (cen && !commanding_) {
-            switch (cycle_) {
-                case BusCycle::INTA:  pin_inta_.drive(Level::Low); break;
-                case BusCycle::IOR:   pin_ior_.drive(Level::Low);  break;
-                case BusCycle::IOW:   pin_iow_.drive(Level::Low);  break;
-                case BusCycle::Fetch:
-                case BusCycle::MemR:  pin_memr_.drive(Level::Low); break;
-                case BusCycle::MemW:  pin_memw_.drive(Level::Low); break;
-                default: break;
-            }
+            cmd_pin_[(int)cycle_].drive(Level::Low);
             commanding_ = true;
         }
         pin_den_.drive(Level::Low);

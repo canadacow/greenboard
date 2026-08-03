@@ -121,6 +121,11 @@ private:
     Pin pin_cen_;    // Pin  6: CEN (command enable)
     Pin pin_aen_;    // Pin 15: ~AEN
 
+    // Command strobe pin per bus cycle, indexed by BusCycle. Passive/Halt
+    // map to Pin{} (dummy slot 0: writes vanish), so asserting the command
+    // for the current cycle is one unguarded indexed drive -- no switch.
+    Pin cmd_pin_[8];
+
     // Internal state
     BusCycle cycle_ = BusCycle::Passive;
     bool prev_active_ = false;   // status was active last cycle

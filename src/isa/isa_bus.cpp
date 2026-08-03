@@ -172,6 +172,16 @@ void ISA_Bus::on_cycle(Fiber caller) {
 
     Level ior_cur = ior_.level();
     Level iow_cur = iow_.level();
+
+    // --- DMA quiet gate ---
+    // In CPU-only steady state (no active channel, no pending handshake,
+    // nothing driven on SD, DACK lines unchanged) none of the DMA blocks
+    // below can fire -- their edge trackers are already coherent. One
+    // packed check replaces the whole cascade.
+    Level d1 = dack_[1].level(), d2 = dack_[2].level(), d3 = dack_[3].level();
+    bool dma_quiet = dma_active_ch_ < 0 && !dma_dack_pending_ && !data_driven_ &&
+                     d1 == dack_prev_[1] && d2 == dack_prev_[2] && d3 == dack_prev_[3];
+    if (!dma_quiet) {
     Level tc_cur = tc_.level();
 
     // --- DMA ---
@@ -257,7 +267,15 @@ void ISA_Bus::on_cycle(Fiber caller) {
         dma_memr_prev_ = memr_cur;
         dma_memw_prev_ = memw_cur;
     }
+    }  // !dma_quiet
 
+    // --- CPU I/O quiet gate ---
+    // No strobe active or recently active, nothing pending, nothing
+    // driven: the whole port-dispatch block reduces to updating prevs.
+    bool io_quiet = !write_pending_ && !read_pending_ && !data_driven_ &&
+                    ior_cur != Level::Low && iow_cur != Level::Low &&
+                    ior_prev_ != Level::Low && iow_prev_ != Level::Low;
+    if (!io_quiet) {
     // --- CPU I/O ---
     bool addr_readable = aen_.level() != Level::High;
     if (addr_readable) {
@@ -295,6 +313,7 @@ void ISA_Bus::on_cycle(Fiber caller) {
             }
         }
     }
+    }  // !io_quiet
     iow_prev_ = iow_cur;
     ior_prev_ = ior_cur;
 

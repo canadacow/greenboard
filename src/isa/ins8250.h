@@ -136,6 +136,17 @@ public:
 
     // Advance time by `cycles` of the 1.8432 MHz crystal.
     void tick(uint32_t cycles) {
+        // Idle fast path: no transmit in flight, no device, no loopback,
+        // and no modem state to delta. Only the rx frame pacing counter
+        // advances -- identically to the full path, which would poll a
+        // null device and find nothing.
+        if (!tsr_busy_ && !dev_ && !(mcr_ & MCR_LOOP) &&
+            prev_modem_ == 0 && (msr_ & 0xF0) == 0) {
+            if (rx_left_ > cycles) rx_left_ -= cycles;
+            else rx_left_ = frame_cycles();
+            return;
+        }
+
         // Transmit shifter.
         if (tsr_busy_) {
             if (tx_left_ > cycles) {
