@@ -15,6 +15,9 @@ Sections describing the frame pipeline, sprites and tile graphics are
 adapter-specific and say which build they came from. Boot/load, the world map
 decoder and audio are shared.
 
+The scene picture section additionally references `assets/pirates_1.img`, the
+360KB disk image the traces boot from.
+
 ---
 
 ## Boot and load
@@ -896,6 +899,221 @@ Blits performed can be recovered without running the interpreter: each `0F569`
 entry in the `STAT` section gives `SS:SP`, and the argument words are readable
 from the `READ` records at that stack address, yielding
 `(instr, srcX, srcY, dstX, dstY, W, H)` per blit.
+
+---
+
+## Scene pictures on disk
+
+Sixteen full-screen pictures are stored Huffman-compressed on
+`assets/pirates_1.img`. Each carries its own tree and animation records, so a
+picture can be decoded from the disk image alone.
+
+### Catalogue
+
+Table at `DS:64B1` = `0x15C61`, sixteen records of four words:
+
+| offset | meaning |
+|---|---|
+| `+0` | starting sector (LBA) |
+| `+2` | byte offset within that sector |
+| `+4` | compressed byte length |
+| `+6` | sectors spanned |
+
+Contents as read from the EGA trace:
+
+| picture | sector | offset | length | sectors |
+|---|---|---|---|---|
+| 0 | 398 | 0 | 6453 | 13 |
+| 1 | 410 | 309 | 4227 | 9 |
+| 2 | 418 | 440 | 3941 | 9 |
+| 3 | 426 | 285 | 3411 | 8 |
+| 4 | 433 | 112 | 2502 | 6 |
+| 5 | 438 | 54 | 2454 | 5 |
+| 6 | 442 | 460 | 2452 | 6 |
+| 7 | 447 | 352 | 3807 | 9 |
+| 8 | 455 | 63 | 3775 | 8 |
+| 9 | 462 | 254 | 2932 | 7 |
+| 10 | 468 | 114 | 2773 | 6 |
+| 11 | 473 | 327 | 2552 | 6 |
+| 12 | 478 | 319 | 3320 | 8 |
+| 13 | 485 | 55 | 2997 | 6 |
+| 14 | 490 | 492 | 3241 | 8 |
+| 15 | 497 | 149 | 4307 | 9 |
+
+`sector * 512 + offset` gives the start. Every entry's start plus its length
+equals the next entry's start, so the sixteen pictures occupy one contiguous
+region from disk offset 203,776 to 258,920.
+
+Sector-to-CHS conversion at `03196`-`031A8`:
+
+```
+03196  mov bx, 0
+03199  inc bx
+0319A  sub ax, 0x12                  ; 18 sectors per cylinder, both heads
+0319D  jns 03199
+0319F  dec bx
+031A0  add ax, 0x12
+031A3  mov word ptr [0x1303], bx     ; cylinder
+031A7  inc ax
+031A8  mov word ptr [0x1305], ax     ; sector
+```
+
+The load is issued as asset 27 of the table at `DS:136B`, whose descriptor has
+destination `0x68B1` -- the same 512-byte window the bit reader indexes.
+`031BD` copies the catalogue's second word into `[0xC73D]`, the stream cursor.
+
+### Picture header
+
+`0EE8F` is the only header reader, and it fetches bytes through `[0xC73D]`,
+refilling from disk when the index passes `0x1FF`. That is the same cursor
+`0FCCF` later uses for the compressed data, so header and bitstream are one
+sequential stream and the header's end is exactly where decoding begins.
+
+| bytes | contents |
+|---|---|
+| `0x2B` | preamble; `+0x20` = record count, `+0x21` = delta |
+| per record | `x, y, w, h, rate, nframes`, 1 byte |
+| | NUL-terminated ASCII animation script |
+| | `nframes * 7`: source X word, source Y byte, 4 bytes |
+| 3 | node count (big-endian), escape symbol |
+| `ncode * 3` | tree data |
+
+The record count is read at `0EF1F`, delta at `0EF27`. The per-record frame
+count is `head[5]`, checked at `0EFFA`-`0F001`; it is not fixed.
+
+Header fields for picture 1 match the values the running game held in memory:
+two records, `(31,21) 40x17 rate 8C` with script
+`10AG30A((10F10B5F|10C)|10D10ED)` and frames at source X 7/55/103/151/199/247
+row 1, and `(43,44) 20x8 rate BE` with script `25A(:5A|B15CB)(:15A|5D)`.
+
+### Tree reconstruction
+
+Built by `0F052`-`0F0F6` in two passes over the header bytes:
+
+```
+0F052  mov al, byte ptr [bx + si]      ; pass 1: ncode*2 iterations,
+0F05F  mov word ptr [bx + 0x6cb1], ax  ;   one header byte per word
+0F069  shl ax, 1                       ;   loop bound is ncode*2
+0F077  call 0EE8F                      ; advance ncode more bytes
+0F0A1  test byte ptr [bp - 0xc], 0x80  ; pass 2: flag byte per word pair
+0F0A7  mov cx, 0xffff                  ;   set -> negate (leaf)
+0F0B2  and ax, 0x70                    ;   high bits of the first word
+0F0B9  shl ax, cl                      ;   << 4
+0F0C1  mul cx
+0F0C7  test byte ptr [bp - 0xc], 8     ;   same for the second word
+0F0D8  and ax, 7
+0F0DF  shl ax, cl                      ;   << 8
+```
+
+So the tree occupies `ncode * 3` bytes: `ncode * 2` value bytes followed by
+`ncode` flag bytes. Flag bits `0x70` and `0x07` supply the high bits of the two
+words at index `i*2`; bits `0x80` and `0x08` negate them, which is the leaf
+marker the bit reader tests with `or dx,dx / jns`.
+
+Rebuilding picture 1's tree this way reproduces all 196 words of the table the
+running game built at `0x18461`.
+
+### Decode parameters
+
+`0F100` clears `[0xC73C]` before the first `0FBF9` call and `0F11D` restores
+the header value before the second, so the base picture decodes with delta 0
+regardless of what the header specifies.
+
+Per-picture values read from the sixteen headers:
+
+| picture | escape | delta | node count |
+|---|---|---|---|
+| 0 | `FE` | `00` | 152 |
+| 1 | `FE` | `0C` | 98 |
+| 2 | `FE` | `09` | 99 |
+| 3 | `FE` | `0C` | 115 |
+| 4 | `FE` | `09` | 106 |
+| 5 | `FE` | `09` | 91 |
+| 6 | `FE` | `0B` | 69 |
+| 7 | `FB` | `00` | 110 |
+| 8 | `FB` | `00` | 124 |
+| 9 | `FD` | `08` | 88 |
+| 10 | `FE` | `00` | 97 |
+| 11 | `FD` | `07` | 95 |
+| 12 | `FD` | `08` | 80 |
+| 13 | `FE` | `08` | 100 |
+| 14 | `FE` | `09` | 100 |
+| 15 | `FB` | `02` | 96 |
+
+All sixteen base pictures are 144 x 112 at destination `(88, 80)`.
+
+### Compression
+
+Three layers, decoded by `0FBF9`-`0FD21`:
+
+```
+bitstream  --(Huffman, tree from the header)--> symbols
+symbols    --(escape + run length)------------> nybbles
+nybbles    --(delta, XOR into destination)----> packed 4bpp rows
+```
+
+Bit reader (`0FCCF`):
+
+```
+0FCD1  mov ah, byte ptr [0xc736]     ; restore bit count
+0FCD5  mov al, byte ptr [0xc737]     ; restore partial byte
+0FCDC  sub dx, dx
+0FCDE  dec ah
+0FCE0  jns 0FCFE
+0FCE2  mov al, byte ptr [si + 0x68b1]
+0FCE6  inc si
+0FCE7  cmp si, 0x201                 ; window bound, checked after the fetch
+0FCEB  jb  0FCFC
+0FCF0  call 0305F                    ; refill from disk
+0FCF6  mov si, 1
+0FCF9  mov al, byte ptr [0x68b1]     ; reload al from offset 0
+0FCFC  mov ah, 7
+0FCFE  shl al, 1                     ; MSB out of al
+0FD00  adc dx, 0
+0FD05  shl bx, 1
+0FD07  mov dx, word ptr [bx + 0x6cb1]
+0FD0B  or  dx, dx
+0FD0D  jns 0FCDE                     ; sign bit set -> leaf
+0FD0F  mov byte ptr [0xc737], al     ; carry the partial byte forward
+0FD12  mov byte ptr [0xc736], ah
+0FD1A  mov ax, 0xffff
+0FD1D  sub ax, dx                    ; symbol = 0xFFFF - dx
+```
+
+`al` is destroyed by `shl` as bits are consumed and `ah` persists across calls,
+so a symbol can begin mid-byte; the state is the register pair, not a byte and
+bit position. `dx` holds the node value between iterations, and the bit is
+added to it before the next fetch: index = value + bit, values being word
+indices.
+
+Run length and nybble handling (`0FC3A`-`0FCB1`):
+
+| site | effect |
+|---|---|
+| `0FC3A` | `xor [0xC730],1` -- one symbol supplies two pixels |
+| `0FC41` | second half reuses the low nybble of `[0xC731]` |
+| `0FC50` | symbol equal to `[0xC735]` starts a run |
+| `0FC59` | next symbol is the run value |
+| `0FC5F` | count starts at 4 |
+| `0FC65` | accumulate further symbols while the byte is `0xFF` |
+| `0FC7A` | high nybble taken by four `shr al,1` |
+| `0FC82` | `sub al,[0xC73C]` then `and 0x0F` |
+| `0FCA1` | `xor es:[di], al` -- output XORs into the destination |
+
+Destination row addresses come from `DS:3E31` = `0x155E1`, holding
+`0, 8192, 16384, 24576, 160, ...` -- four planes `0x2000` apart, 160 bytes per
+row.
+
+### Verification
+
+Decoding picture 1 from the disk image and comparing against the bytes the
+game wrote into `0x27FE0`: 3751 of 3751 (100%). The Huffman layer alone
+decodes 5854 of 5854 symbols when the comparison excludes reads at `0FD07`
+that fall outside the tree table (a small number of interrupt-cycle reads land
+on that address).
+
+`scripts/pirates_unpack.py` holds the decoder; `scripts/pirates_dump_pics.py`
+walks the catalogue and writes all sixteen pictures using only the disk image.
 
 ---
 
