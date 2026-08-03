@@ -115,8 +115,11 @@ source_group(TREE ${CMAKE_SOURCE_DIR}/src PREFIX "Source Files" FILES ${BENCH_HE
 # Set working directory to project root so relative paths (e.g. assets/) resolve correctly.
 set_target_properties(bench PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-# 8088 test bench -- isolated CPU instruction tests
-add_executable(test_8088
+# 8088 test bench -- isolated CPU instruction tests.
+# The same sources build two executables:
+#   test_8088       -- instruction tests followed by the benchmark
+#   bench_8088      -- benchmark only (no instruction tests)
+set(TEST_8088_SOURCES
     src/test/test_8088.cpp
     src/core/signal.cpp
     src/core/component.cpp
@@ -163,8 +166,16 @@ add_executable(test_8088
     src/test/test_keyboard.cpp
     ${BENCH_HEADERS}
 )
+
+add_executable(test_8088 ${TEST_8088_SOURCES})
 target_include_directories(test_8088 PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_8088 PRIVATE spdlog::spdlog fmt::fmt cereal::cereal)
+
+# Benchmark-only build: skips the instruction test suite entirely and runs
+# just the 64-bit increment benchmark. Same code, different gating.
+add_executable(bench_8088 ${TEST_8088_SOURCES})
+target_include_directories(bench_8088 PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(bench_8088 PRIVATE spdlog::spdlog fmt::fmt cereal::cereal)
 
 # ---------- NASM assembler for test binaries ----------
 find_program(NASM_EXECUTABLE nasm REQUIRED)
@@ -190,11 +201,23 @@ endforeach()
 
 add_custom_target(asm_tests ALL DEPENDS ${ASM_BINS})
 add_dependencies(test_8088 asm_tests)
+add_dependencies(bench_8088 asm_tests)
 
-# Pass bin directory to test_8088 so it can find the assembled tests.
-target_compile_definitions(test_8088 PRIVATE
-    ASM_TEST_DIR="${ASM_BIN_DIR}"
-    ASM_SRC_DIR="${ASM_TEST_DIR}"
-    ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
-    PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
-)
+# Pass bin directory to the test bench so it can find the assembled tests.
+foreach(tgt test_8088 bench_8088)
+    target_compile_definitions(${tgt} PRIVATE
+        ASM_TEST_DIR="${ASM_BIN_DIR}"
+        ASM_SRC_DIR="${ASM_TEST_DIR}"
+        ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
+        PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
+    )
+endforeach()
+
+# test_8088 runs the instruction tests then the benchmark;
+# bench_8088 runs the benchmark alone.
+target_compile_definitions(test_8088 PRIVATE RUN_TESTS RUN_BENCHMARK)
+target_compile_definitions(bench_8088 PRIVATE RUN_BENCHMARK)
+
+# Both need assets/ relative paths to resolve when launched from VS.
+set_target_properties(test_8088 bench_8088 PROPERTIES
+    VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

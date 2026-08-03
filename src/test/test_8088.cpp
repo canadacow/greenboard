@@ -210,8 +210,12 @@ int main() {
     };
 
     std::vector<TestCase> tests;
+#if defined(RUN_TESTS)
     for (auto& name : test_names)
         tests.push_back(parse_test_asm(ASM_SRC_DIR, name));
+#else
+    (void)test_names;  // benchmark-only build: no instruction tests parsed
+#endif
 
     // --- Wire the test board (signals, sockets, ICs) ---
     std::string bios_path = std::string(ASSETS_DIR) + "/BIOS_IBM5150_27OCT82_1501476_U33.BIN";
@@ -301,6 +305,7 @@ int main() {
     // --- Run tests (power cycle between each) ---
     int passed = 0, failed = 0;
 
+#if defined(RUN_TESTS)
     for (auto& tc : tests) {
         spdlog::info("--- {} ---", tc.name);
 
@@ -412,8 +417,9 @@ int main() {
     }
 
     spdlog::info("=== Results: {} passed, {} failed ===", passed, failed);
-
-#define RUN_BENCHMARK
+#else
+    (void)tests;
+#endif
 
 #if defined(RUN_BENCHMARK)
     // --- Benchmark: 64-bit increment loop, timed by NMI ---
