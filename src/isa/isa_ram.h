@@ -62,15 +62,21 @@ public:
             uart_[0].tick(cycles);
             uart_[1].tick(cycles);
         }
-        // IRQ lines follow the UARTs' gated interrupt outputs.
-        bool i4 = uart_[0].irq_pending();
-        bool i3 = uart_[1].irq_pending();
-        if (bus()) {
-            if (i4 != irq4_) { i4 ? bus()->raise_irq(4) : bus()->lower_irq(4); }
-            if (i3 != irq3_) { i3 ? bus()->raise_irq(3) : bus()->lower_irq(3); }
+        // IRQ lines follow the UARTs' gated interrupt outputs. They can
+        // only change when a UART ticked or a register was accessed
+        // (reads clear pending sources), so skip the recompute on CLKs
+        // where neither happened.
+        if (cycles || irq_check_) {
+            irq_check_ = false;
+            bool i4 = uart_[0].irq_pending();
+            bool i3 = uart_[1].irq_pending();
+            if (bus()) {
+                if (i4 != irq4_) { i4 ? bus()->raise_irq(4) : bus()->lower_irq(4); }
+                if (i3 != irq3_) { i3 ? bus()->raise_irq(3) : bus()->lower_irq(3); }
+            }
+            irq4_ = i4;
+            irq3_ = i3;
         }
-        irq4_ = i4;
-        irq3_ = i3;
     }
 protected:
     void subscribe_to(Signal&) override {}
@@ -81,6 +87,7 @@ public:
         uart_[1].reset();
         xtal_acc_ = 0;
         irq4_ = irq3_ = false;
+        irq_check_ = true;
     }
 
     // Attach the far end of a COM port's cable (0 = COM1, 1 = COM2).
@@ -99,17 +106,24 @@ public:
     }
 
     uint8_t on_io_read(uint16_t port) override {
-        if (port >= 0x3F8 && port <= 0x3FF)
+        if (port >= 0x3F8 && port <= 0x3FF) {
+            irq_check_ = true;  // reads clear pending IRQ sources
             return uart_[0].read(port & 7);
-        if (port >= 0x2F8 && port <= 0x2FF)
+        }
+        if (port >= 0x2F8 && port <= 0x2FF) {
+            irq_check_ = true;
             return uart_[1].read(port & 7);
+        }
         return 0xFF;
     }
     void on_io_write(uint16_t port, uint8_t val) override {
-        if (port >= 0x3F8 && port <= 0x3FF)
+        if (port >= 0x3F8 && port <= 0x3FF) {
+            irq_check_ = true;
             uart_[0].write(port & 7, val);
-        else if (port >= 0x2F8 && port <= 0x2FF)
+        } else if (port >= 0x2F8 && port <= 0x2FF) {
+            irq_check_ = true;
             uart_[1].write(port & 7, val);
+        }
     }
 
     uint8_t on_mmio_read(uint32_t addr) override {
@@ -156,6 +170,7 @@ private:
     uint32_t xtal_acc_ = 0; // Hz accumulator for the 1.8432 MHz crystal
     bool irq4_ = false;
     bool irq3_ = false;
+    bool irq_check_ = true; // recompute IRQ outputs on next cycle
 };
 
 } // namespace bench

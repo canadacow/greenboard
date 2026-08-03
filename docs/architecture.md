@@ -219,6 +219,7 @@ Note: the last row is measured on a different benchmark configuration (with DMA 
 
 | Branchless 8288/ISA_Bus/8253 (perm cache + branchless 8259A) | 5.15 MHz | -- |
 | Branchless 8288 command dispatch + ISA bus DMA/IO quiet gates + idle UART tick fast path | 5.995 MHz | -- |
+| 8259A bus-cascade quiet gate + ISA_RAM IRQ recompute gate | 6.046 MHz | -- |
 
 Note (measured dead end, 2026-08): a per-permutation dispatch JIT, thunk-based direct dispatch, raw-fn-ptr bidir guards, and SIMD-batched pin reads (74S158/8259A/8088 read_data) were all built and measured at neutral-to-negative -- the engine is latency-bound on dependent loads/branches through the pool, not throughput-bound on instruction count, so cutting instructions without cutting stalls does nothing. The wins that stuck all reduce data-dependent branches on the hot per-cycle path (branchless status decode, table-indexed command dispatch, quiet-state gates that skip whole cascades when their own edge trackers prove nothing changed) -- the same pattern as the original branchless 8259A pass.
 

@@ -89,6 +89,20 @@ void IC_8259A::on_cycle(Fiber /*caller*/) {
     Level rd_cur   = rd_.level();
     Level inta_cur = inta_.level();
 
+    // Quiet gate: chip not selected and no INTA activity, this cycle or
+    // last. Every branch in the bus cascade below is provably a no-op:
+    // writes/reads need ~CS Low, edge paths need a Low in the prevs,
+    // write_latched_ was cleared on the deselect cycle, and
+    // release_data() is an empty pin release. Only the IR sampling
+    // at the bottom remains live.
+    if (cs_cur != Level::Low && inta_cur != Level::Low &&
+        cs_prev_ != Level::Low && inta_prev_ != Level::Low) [[likely]] {
+        wr_prev_ = wr_cur;
+        cs_prev_ = cs_cur;
+        rd_prev_ = rd_cur;
+        inta_prev_ = inta_cur;
+    } else {
+
     // Bus write: ~WR and ~CS both active, but deferred one eval.
     // ~WR falls at T2 but data propagates through xcvrs at T3.
     // Fire on the second eval where both are low (wr_prev_ already Low).
@@ -127,6 +141,7 @@ void IC_8259A::on_cycle(Fiber /*caller*/) {
     cs_prev_ = cs_cur;
     rd_prev_ = rd_cur;
     inta_prev_ = inta_cur;
+    }  // quiet gate
 
     // IRQ line changes -- edge detection.
     // Sample all 8 IR pins branchlessly into one byte, then bail on the
