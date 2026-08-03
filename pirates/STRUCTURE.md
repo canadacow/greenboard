@@ -9,7 +9,7 @@ Two traces are referenced:
 | trace | adapter | notes |
 |---|---|---|
 | `bench_trace_cga.bcfg` | CGA | source of the CGA sections below |
-| `bench_trace.bcfg` | EGA | adds the `PLNW` plane-write section |
+| `bench_trace_ega.bcfg` | EGA | adds the `PLNW` plane-write section |
 
 Sections describing the frame pipeline, sprites and tile graphics are
 adapter-specific and say which build they came from. Boot/load, the world map
@@ -696,6 +696,206 @@ double as scratch for whichever entity is being drawn.
 
 Another 24-byte-record table exists at `[0x4240]`, indexed via
 `mov ax, 0x18 / mul` at `042B6`.
+
+---
+
+## Cel animation
+
+A system separate from both the terrain tiles and the sprite atlas. Full-screen
+pictures are composed from rectangular cels blitted over a static base image.
+Which cel appears where, for how long, is driven by a record table and a
+per-record script.
+
+### Record table
+
+Base `DS:0xCB87` = `0x1E337`, 70 (`0x46`) bytes per record, count in
+`[0xC73F]`. Walked by `0F58E`:
+
+```
+0F59C  mov ax, 0x46
+0F59F  imul word ptr [bp - 4]         ; record index * 70
+0F5A2  mov si, ax
+0F5A4  add si, 0xcb87                 ; table base
+0F5AB  cmp byte ptr [si + 0x44], 0    ; active flag
+0F5AF  je  0F5DA                      ; inactive -> skip
+0F5B1  mov al, byte ptr [si + 5]      ; phase
+0F5B6  mov cl, byte ptr [si + 4]      ; rate
+0F5BB  add ax, cx
+0F5C0  cmp ax, 0xff
+0F5C3  jle 0F5D1
+0F5C5  sub word ptr [bp - 2], 0x100   ; wrap
+0F5CB  call 0F5EA                     ; advance the script one step
+0F5D7  mov byte ptr [bx + 5], al      ; store phase back
+0F5DD  mov ax, word ptr [0xc73f]      ; loop bound
+```
+
+Field layout:
+
+| offset | size | meaning |
+|---|---|---|
+| `+0` | byte | destination X, relative to the scene origin |
+| `+1` | byte | destination Y, relative to the scene origin |
+| `+2` | byte | width in pixels |
+| `+3` | byte | height in pixels |
+| `+4` | byte | rate: added to phase each tick |
+| `+5` | byte | phase accumulator; carry out of bit 7 steps the script |
+| `+6` | byte | column counter, wraps at `[+2]` |
+| `+7` | byte | row counter, wraps at `[+3]` |
+| `+8` | byte | current script nesting depth |
+| `+9` | byte | per-depth repeat counter (indexed by depth) |
+| `+0x13` | byte | per-depth saved script position (indexed by depth) |
+| `+0x1E` | 7 words | per-frame source X |
+| `+0x36` | 7 bytes | per-frame source Y |
+| `+0x42` | word | script pointer, offset within `DS` |
+| `+0x44` | byte | active flag; 0 = record skipped |
+
+Records past `[0xC73F]` retain values from earlier scenes and are not walked.
+
+### Tick rate
+
+The walker runs at 30 Hz, measured from its call spacing in the trace against
+the 10.0 s / 30,744,903-instruction run length. One script step therefore takes
+`256 / rate` ticks:
+
+| rate | step period |
+|---|---|
+| `0x23` | 244 ms |
+| `0x2D` | 190 ms |
+| `0x3C` | 142 ms |
+| `0x64` | 85 ms |
+| `0x8C` | 61 ms |
+| `0xBE` | 45 ms |
+| `0xFA` | 34 ms |
+
+### Script language
+
+Scripts are ASCII byte strings in segment `117B`, interpreted one step per
+overflow by `0F5EA`. Opcodes, with the dispatch site for each:
+
+| syntax | site | effect |
+|---|---|---|
+| `0`-`9` | `0F64F` | decimal accumulate (`v*10 + c - '0'`); sets the repeat count at `[+9]` for the following action |
+| `A`-`Z` | `0F75B` | draw frame `(c & 0x1F) - 1`, using the source X/Y pair at that index |
+| `(` | `0F932` | open an alternative group; picks one branch |
+| `\|` | `0F99B` | separates alternatives; on execution, ends the current branch |
+| `)` | `0F99B` | close group: decrement `[+9]` and re-enter if nonzero, else scan forward past the matching `)` |
+| `:N` | `0FA8A` | weight prefix on an alternative; `0FA56` returns `N-1` extra slots |
+| `<` | `0F70B` | increment `[+6]`, wrap to 0 at `[+2]` |
+| `>` | `0F6EF` | decrement `[+6]`, reload `[+2]-1` on underflow |
+| `^` | `0F741` | increment `[+7]`, wrap to 0 at `[+3]` |
+| `_` | `0F725` | decrement `[+7]`, reload `[+3]-1` on underflow |
+| `\0` | `0FA09` | reset depth, frame index and repeat counter to 0; scripts loop indefinitely |
+
+`0FA3C` is the digit test (`'0' <= c <= '9'`). `0FA56` scans an alternative
+group and returns 0 at `)`, 1 at `|`, and `N-1` after a `:N` weight.
+
+Branch selection at `0F932` sums the weights of all alternatives, calls the RNG
+at `115F9`, takes `rand % total`, then skips forward that many weight slots.
+Nesting is tracked by counting `(` and `)` while scanning (`0F9C4`-`0F9F4`).
+
+When `[+6]` or `[+7]` is nonzero the draw path at `0F7B8` splits the rectangle
+into parts offset by those counters, so the `<` `>` `^` `_` opcodes scroll a
+cel within its own rectangle rather than selecting a different frame.
+
+### Blit call
+
+Both draw paths converge on `0F569`, which dispatches by `[0xC74B]`:
+
+| `[0xC74B]` | target |
+|---|---|
+| `0` | `0FD22` |
+| `1` | `0F3FE` |
+| other | `0FE8E` |
+
+The observed EGA build has `[0xC74B]` = `2`, so `0FE8E` is the active renderer;
+`0FD22` and `0F3FE` do not execute in that trace.
+
+Arguments are pushed at `0F788`-`0F7B2` (unscrolled) and `0F7C9`-`0F805`
+(scrolled) in this order:
+
+```
+push [bx+3]              ; height
+push [bx+2]              ; width
+push [bx+1] + [0xC749]   ; destination Y + scene origin Y
+push [bx]   + [0xC747]   ; destination X + scene origin X
+push [0xC769]            ; destination segment
+push [bx+si+0x36]        ; source Y
+push [bx+si*2+0x1E]      ; source X
+push [0xC775]            ; source segment  (scrolled path only)
+call 0F569
+```
+
+Globals:
+
+| address | contents |
+|---|---|
+| `[0xC747]` | scene origin X |
+| `[0xC749]` | scene origin Y |
+| `[0xC769]` | destination segment |
+| `[0xC775]` | source segment |
+| `[0xC74B]` | renderer selector |
+
+Values captured from the stack at `0F569` in the EGA trace show source segment
+`0xA400` and destination segment `0xA000`. `0xA400` is `0xA000` plus `0x4000`,
+which is plane offset `0x4000` -- an off-screen page in EGA video memory. Cels
+are therefore stored in unused video RAM and blitted VRAM-to-VRAM.
+
+### EGA renderer (`0FE8E`)
+
+```
+0FE95  mov dx, 0x3ce
+0FE98  mov ax, 0xff08          ; GC bit mask = FF
+0FE9B  out dx, ax
+0FE9C  mov cl, 3
+0FE9E  mov bx, word ptr [bp + 0xe]   ; destination Y
+0FEA1  shl bx, 1
+0FEA3  mov di, word ptr [bx - 0x2e2e]  ; row address table
+0FEA7  mov ax, word ptr [bp + 0xc]     ; destination X
+0FEAA  shr ax, cl                      ; /8 -> byte offset
+0FEAC  add di, ax
+0FEAE  mov bx, word ptr [bp + 8]       ; source Y
+0FEB1  shl bx, 1
+0FEB3  mov si, word ptr [bx - 0x2e2e]
+0FEB7  mov ax, word ptr [bp + 6]       ; source X
+0FEBA  shr ax, cl
+0FEBC  add si, ax
+```
+
+`[bx - 0x2e2e]` with a 16-bit effective address is `DS:D1D2` = `0x1E982`. The
+table holds `0, 40, 80, 120, ...` -- linear rows at the 40-byte EGA pitch, so
+source and destination Y are plain screen rows.
+
+Edge masks are built at `0FEC5`-`0FED8` from `X & 7` and `(X + W - 1) & 7`, and
+the plane loop selects planes through GC index 4 (read map) and Sequencer index
+2 (write map) at `0FF16`-`0FF21`.
+
+### Reconstructing cel pixels from a trace
+
+The off-screen source page is reused between scenes. `plane_snapshot(instr)`
+scatters every plane write from instruction 0, so it composites all prior
+scenes into one image. Cel pixels must be gathered only from the plane writes
+belonging to the scene's own fill burst.
+
+Fill bursts are visible as clusters of writes to plane offsets
+`0x4000`-`0x5F3F`. In the EGA trace:
+
+| instruction range | writes |
+|---|---|
+| 136,226 - 250,099 | 672,672 |
+| 1,600,129 | 48,000 |
+| 5,932,812 | 192,000 |
+| 10,923,384 - 11,710,659 | 96,000 |
+| 13,500,769 - 14,288,044 | 96,000 |
+| 15,806,502 - 16,593,817 | 96,000 |
+| 17,732,277 - 17,920,325 | 432 |
+| 21,937,272 - 22,736,724 | 96,000 |
+
+96,000 writes is 24,000 bytes per plane pass over a 8,000-byte page.
+
+Blits performed can be recovered without running the interpreter: each `0F569`
+entry in the `STAT` section gives `SS:SP`, and the argument words are readable
+from the `READ` records at that stack address, yielding
+`(instr, srcX, srcY, dstX, dstY, W, H)` per blit.
 
 ---
 
