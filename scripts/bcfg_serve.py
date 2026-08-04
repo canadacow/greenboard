@@ -186,6 +186,64 @@ def ega_color(c, rgbi):
     return (r, g, b)
 
 
+def render_cga_planes(pl, instr):
+    """Render CGA-compatible graphics held in EGA planes 0 and 1.
+
+    In odd/even mode the card splits the linear CGA buffer across two planes:
+    even byte addresses in plane 0, odd in plane 1. Interleaving them restores
+    the CGA layout -- 80 bytes per row, even scanlines at 0 and odd at 0x2000.
+
+    The mode and colour-select values still come from the CGA registers the
+    game writes at 3D8/3D9, so the palette matches the CGA path exactly.
+    """
+    # ISA_EGA::on_mmio_write clears address bit 0 in odd/even mode, so a byte
+    # at CGA offset n is stored in plane n&1 at plane offset n & ~1 -- the
+    # offsets step by 2, not by 1. Verified against the recorded PLNW stream:
+    # plane 0 off 0000, plane 1 off 0000, plane 0 off 0002, ...
+    fb = bytearray(0x4000)
+    for i in range(0x4000):
+        fb[i] = int(pl[i & 1][i & ~1])
+
+    mode = TRACE.last_port_write(0x3D8, instr)
+    color = TRACE.last_port_write(0x3D9, instr) or 0
+    if mode is None:
+        mode = 0x2A
+
+    if mode & MODE_HIRES_GFX:
+        fg_idx = color & 0x0F or 15
+        fg = PALETTE[fg_idx]
+        px = [[PALETTE[0]] * 640 for _ in range(200)]
+        for y in range(200):
+            row = (0x2000 if (y & 1) else 0) + (y >> 1) * 80
+            for xb in range(80):
+                b = fb[row + xb]
+                if not b:
+                    continue
+                for k in range(8):
+                    if (b >> (7 - k)) & 1:
+                        px[y][xb * 8 + k] = fg
+        return px, "CGA-compat 640x200x2 via EGA planes (mode %02X)" % mode
+
+    pal = gfx_palette(mode, color)
+    bg = PALETTE[color & 0x0F]
+    lut = [bg, PALETTE[pal[1]], PALETTE[pal[2]], PALETTE[pal[3]]]
+    px = [[bg] * 320 for _ in range(200)]
+    for y in range(200):
+        row = (0x2000 if (y & 1) else 0) + (y >> 1) * 80
+        prow = px[y]
+        for xb in range(80):
+            b = fb[row + xb]
+            if not b:
+                continue
+            base = xb * 4
+            prow[base] = lut[(b >> 6) & 3]
+            prow[base + 1] = lut[(b >> 4) & 3]
+            prow[base + 2] = lut[(b >> 2) & 3]
+            prow[base + 3] = lut[b & 3]
+    return px, "CGA-compat 320x200x4 via EGA planes (mode %02X col %02X)" % (
+        mode, color)
+
+
 def render_ega(instr):
     """Render from the PLNW section, or None if this is not an EGA trace.
 
@@ -200,7 +258,21 @@ def render_ega(instr):
     if reg is None:
         return None
 
-    crtc, seq, attr = reg["crtc"], reg["seq"], reg["attr"]
+    crtc, seq, attr, gc = reg["crtc"], reg["seq"], reg["attr"], reg["gc"]
+
+    # CGA-compatible graphics (EGA tech ref, "320x200 Two and Four Color
+    # Graphics"): "Addressing, mapping and data format are the same as the
+    # 320x200 pel mode of the Color/Graphics Monitor Adapter. The display
+    # buffer is configured at hex B8000. Bit image data is stored in bit
+    # planes 0 and 1."
+    #
+    # Graphics Mode bit 4 selects odd/even addressing, so even CPU addresses
+    # land in plane 0 and odd in plane 1; the linear CGA buffer is recovered
+    # by interleaving them. Graphics Misc bits 2-3 = 3 puts the window at
+    # B8000. Decoding this as 4-plane 16-colour produces garbage.
+    if (gc.get(5, 0) & 0x10) and ((gc.get(6, 0) >> 2) & 3) == 3:
+        return render_cga_planes(pl, instr)
+
     # Geometry straight off the CRTC rather than assumed.
     w_chars = crtc.get(1, 39) + 1
     stride = crtc.get(19, 40) * 2 or w_chars

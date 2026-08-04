@@ -102,17 +102,31 @@ def build_tree(at, ncode):
     return tree
 
 
+# Pixel values are not colours: they index the EGA attribute controller,
+# whose sixteen registers the game programs per scene. Registers observed in
+# the trace (port 3C0), constant across every scene sampled:
+ATTR = [0x00, 0x01, 0x02, 0x00, 0x04, 0x05, 0x06, 0x07,
+        0x10, 0x11, 0x12, 0x13, 0x14, 0x00, 0x16, 0x17]
+
+
 def _rgbi(c):
-    i = (c >> 3) & 1
-    r = ((c >> 2) & 1) * 0xAA + i * 0x55
-    g = ((c >> 1) & 1) * 0xAA + i * 0x55
-    b = ((c >> 0) & 1) * 0xAA + i * 0x55
-    if c == 6:
+    """Attribute register value to RGB.
+
+    320x200 is a 15.7 kHz frame, so the monitor decodes RGBI: bit 4 is
+    intensity, secondary red/blue are ignored, and colour 6 gets the CGA
+    brown treatment. Matches ega_color() in src/display/ega_display.cpp.
+    """
+    idx = (((c >> 4) & 1) << 3) | (c & 7)
+    i = (idx >> 3) & 1
+    r = ((idx >> 2) & 1) * 0xAA + i * 0x55
+    g = ((idx >> 1) & 1) * 0xAA + i * 0x55
+    b = ((idx >> 0) & 1) * 0xAA + i * 0x55
+    if idx == 6:
         g = 0x55
     return (r, g, b)
 
 
-PAL = np.array([_rgbi(i) for i in range(16)], dtype=np.uint8)
+PAL = np.array([_rgbi(ATTR[i]) for i in range(16)], dtype=np.uint8)
 ROWTAB = [(y % 4) * 0x2000 + (y // 4) * 160 for y in range(200)]
 
 

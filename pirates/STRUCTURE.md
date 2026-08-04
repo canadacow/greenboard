@@ -15,8 +15,8 @@ Sections describing the frame pipeline, sprites and tile graphics are
 adapter-specific and say which build they came from. Boot/load, the world map
 decoder and audio are shared.
 
-The scene picture section additionally references `assets/pirates_1.img`, the
-360KB disk image the traces boot from.
+The scene picture and text sections additionally reference
+`assets/pirates_1.img` and `assets/pirates_2.img`, the two 360KB disk images.
 
 ---
 
@@ -545,9 +545,55 @@ Frame total is under 300 lines, so the monitor runs at 15.7 kHz and decodes
 RGBI rather than 6-bit rgbRGB (see `ega_color()` in
 `src/display/ega_display.cpp`).
 
-Attribute palette registers observed: `11 20 02 00 20 20 06 07 10 11 12 13 14
-00 16 17`. Colour indices present in a rendered frame: 0, 2, 6, 7, 8, 9, 10,
-11, 13, 14, 15.
+Colour indices present in a rendered frame: 0, 2, 6, 7, 8, 9, 10, 11, 13, 14,
+15.
+
+### Mode changes
+
+Port `3C2` (Misc Output) is written 8 times, all before instruction 1,600,000.
+Port `3D8` (CGA mode) is written twice: `0x00` at instruction 39 and `0x2E` at
+1,600,213. No mode register is written after 1,600,213.
+
+| instructions | mode |
+|---|---|
+| 0 - 1,599,398 | BIOS setup |
+| 1,599,399 - ~6,000,000 | CGA-compatible: `3C2` = `0x23`, `3D8` = `0x2E` |
+| ~6,000,000 onward | EGA 320x200 16-colour |
+
+In the CGA-compatible phase the Graphics Controller has Mode bit 4 set
+(`GC5` = `0x30`, odd/even addressing) and Misc bits 2-3 = 3 (`GC6` = `0x0F`,
+window at `B8000`). In the 16-colour phase both are cleared (`GC5` = `0x00`,
+`GC6` = `0x05`).
+
+The EGA tech ref, "320x200 Two and Four Color Graphics (Modes 4 and 5)":
+"Addressing, mapping and data format are the same as the 320x200 pel mode of
+the Color/Graphics Monitor Adapter. The display buffer is configured at hex
+B8000. Bit image data is stored in bit planes 0 and 1."
+
+During that phase only planes 0 and 1 receive writes, spanning plane offsets
+`0x0000`-`0x7FFE`. `ISA_EGA::on_mmio_write` clears address bit 0 in odd/even
+mode, so a byte at CGA offset `n` is stored in plane `n & 1` at plane offset
+`n & ~1`; the recorded offsets step by 2. There are no `WRIT` records in
+`B8000` in this trace -- the EGA card owns the range, so every byte is a plane
+record.
+
+### Attribute palette
+
+Palette register writes, all issued through the video BIOS at `C000:3968`:
+
+| instruction | registers 0-15 |
+|---|---|
+| 135,983 | `00 01 02 03 04 05 14 07 38 39 3A 3B 3C 3D 3E 3F` |
+| 1,599,935 | `00 13 15 17 02 04 06 07 10 11 12 13 14 15 16 17` |
+| 5,932,602 onward | `00 01 02 03 04 05 06 07 10 11 12 13 14 xx 16 17` |
+
+The first is the IBM EGA 350-line default. The second accompanies the CGA
+mode set at 1,599,399. The third is the mapping in force for the whole
+16-colour phase; registers 0-7 hold `0x00`-`0x07` and registers 8-15 hold
+`0x10`-`0x17`, whose bit 4 is the RGBI intensity bit.
+
+Register 13 is the only palette entry the game changes after the mode is set.
+Observed values: `00`, `01`, `05`, `17`.
 
 ---
 
@@ -698,7 +744,9 @@ These are saved to `[0x3ffd]` / `[0x3fff]` and restored at `0D0DE`, so they
 double as scratch for whichever entity is being drawn.
 
 Another 24-byte-record table exists at `[0x4240]`, indexed via
-`mov ax, 0x18 / mul` at `042B6`.
+`mov ax, 0x18 / mul` at `042B6` and at `047E1`. Byte `+3` of a record is read
+at `047F2` into `[0x9a87]`, which the second recolour path uses as an index
+into the colour table at `DS:40CA`.
 
 ---
 
@@ -899,6 +947,121 @@ Blits performed can be recovered without running the interpreter: each `0F569`
 entry in the `STAT` section gives `SS:SP`, and the argument words are readable
 from the `READ` records at that stack address, yielding
 `(instr, srcX, srcY, dstX, dstY, W, H)` per blit.
+
+---
+
+## Per-picture recolour (palette register 13)
+
+Colour index 13 is not a fixed colour. Each picture nominates up to four
+candidate colours for that index, and the scene selects one; the selection is
+written to EGA attribute register 13. Pixels using index 13 therefore render
+differently depending on which picture and variant is loaded.
+
+### Lookup
+
+```
+02077  mov [0x9e4], ax         ; variant selector
+0207E  mov [0x9e2], ax         ; picture index
+...
+02098  mov si, [0x9e2]
+0209C  shl si, 1
+0209E  mov ax, [si - 0x64cb]   ; per-picture table -> pointer, or 0
+020A2  or  ax, ax
+020A4  jne 020AA
+020A6  mov al, 0               ; zero entry -> colour 0
+020A8  jmp 020B2
+020AA  mov si, ax
+020AC  add si, [0x9e4]         ; + variant
+020B0  mov al, [si]            ; colour index 0-15
+020B2  call 020B6
+```
+
+`020B6` dispatches on `[0x3b98]`, the adapter selector, then:
+
+```
+020D5  mov bl, 0xd             ; attribute register 13
+020D7  cmp al, 8
+020D9  jb  020DF
+020DB  and al, 7               ; 8-15 -> 0x10 | (al & 7)
+020DD  or  al, 0x10
+020DF  mov bh, al
+020E1  mov ah, 0x10
+020E3  mov al, 0
+020E5  int 0x10                ; set individual palette register
+```
+
+| item | address (DS=`117B`) | notes |
+|---|---|---|
+| picture table | `DS:9B35` = `0x1B2E5` | one word per picture; 0 = black |
+| colour groups | `DS:9BC1`-`DS:9BFC` | four bytes per group |
+| picture index | `[0x9e2]` | set at `0207E` |
+| variant selector | `[0x9e4]` | set at `02077`, observed 0-3 |
+
+### Table contents
+
+Eighteen of the first 48 picture slots have non-zero entries:
+
+| picture | group | four variants |
+|---|---|---|
+| 10 | `9BE1` | brown, light gray, green, dark gray |
+| 11 | `9BC1` | brown, black, red, yellow |
+| 12 | `9BC5` | brown, black, yellow, red |
+| 13 | `9BC9` | yellow, brown, black, red |
+| 14 | `9BCD` | red, brown, black, yellow |
+| 15 | `9BD1` | red, blue, magenta, brown |
+| 16, 45 | `9BE5` | light blue, red, blue, green |
+| 20 | `9BDD` | red, blue, brown, magenta |
+| 23, 26 | `9BD5` | blue, brown, light cyan, black |
+| 27 | `9BF5` | light blue, brown, light gray, magenta |
+| 28 | `9BF1` | magenta, brown, light gray, light cyan |
+| 29 | `9BED` | green, black, brown, magenta |
+| 30 | `9BE9` | green, brown, light cyan, light green |
+| 31 | `9BD9` | red, green, brown, magenta |
+| 39, 40 | `9BF9` | yellow, black, light gray, black |
+
+Pictures 11-14 hold the same four colours in rotated order. Pictures 23 and
+26, 16 and 45, and 39 and 40 share a pointer.
+
+### Observed runs
+
+The four executions in the EGA trace, each matching the value the port log
+records for register 13:
+
+| instruction | picture | entry | variant | colour | register 13 |
+|---|---|---|---|---|---|
+| 10,040,818 | 23 | `9BD5` | 0 | 1 blue | `0x01` |
+| 12,706,822 | 27 | `9BF5` | 3 | 5 magenta | `0x05` |
+| 15,021,060 | 33 | `0000` | 0 | 0 black | `0x00` |
+| 20,886,182 | 3 | `0000` | 0 | 0 black | `0x00` |
+
+### Second path
+
+A separate caller at `07DE5` reaches the same setter through an 8-entry table
+at `DS:40CA` = `0x1587A`, indexed by `[0x9a87] & 7`:
+
+```
+07DE5  mov bx, ax
+07DE7  and bx, 7
+07DEA  mov al, [bx + 0x40ca]
+07DEE  and al, 0x0f
+07DF0  jmp 020B6
+```
+
+Table contents: `BB 44 11 22 00 FF 0F 0F`, i.e. light cyan, red, blue, green,
+black, white, white, white. `[0x9a87]` is loaded at `047F2` from byte `+3` of
+a 24-byte record in the table at `DS:4240`.
+
+This path executes once in the EGA trace, at instruction 22,939,030, with
+index 5 giving `0x0F`. The other twenty calls to the setter come through
+`020B2`.
+
+### Index 13 in picture data
+
+Of the sixteen pictures on disk 1, eight contain pixels with index 13; of the
+47 on disk 2, thirty do. Pixel counts fall into two groups: around 150-190
+pixels, and over 2000. In disk 2 picture 3 (a ship) the 184 index-13 pixels
+form two regions, at the stern and the masthead. In disk 2 picture 10 the
+2572 index-13 pixels span `x 0..143, y 53..111`.
 
 ---
 
@@ -1114,6 +1277,119 @@ on that address).
 
 `scripts/pirates_unpack.py` holds the decoder; `scripts/pirates_dump_pics.py`
 walks the catalogue and writes all sixteen pictures using only the disk image.
+
+### Disk 2
+
+Both images carry a label string at offset 512: `0-PIRATE GAME DISK` on
+`pirates_1.img`, `1-PIRATE GAME DISK` on `pirates_2.img`. Disk 1 has a custom
+boot sector with no `55 AA` signature. Disk 2 has a FAT12 BPB and a valid
+signature, but the FAT area holds the label string and the root directory area
+holds `0xFF`-delimited name tables, so no filesystem is present on either.
+
+| | disk 1 | disk 2 |
+|---|---|---|
+| pictures | 16 | 47 |
+| compressed picture bytes | 55,144 | 152,299 |
+| picture region | sectors 398-505 | sectors 20-317 |
+
+Disk 2 sector map:
+
+| sectors | contents |
+|---|---|
+| 0-6 | boot sector, label, name tables |
+| 12-18 | unidentified |
+| 20-317 | 47 compressed pictures |
+| 318-611 | every byte `0xF6`, the IBM format filler; never read in the trace |
+| 612-676 | event text |
+| 677-719 | `0xF6` |
+
+Counting non-zero sectors as used overstates occupancy on both disks, because
+`0xF6` is non-zero. Disk 2 holds roughly 192 KB of content in 360 KB.
+
+The catalogue at `DS:64B1` is replaced wholesale when the drive changes; the
+record format, contiguity property and per-picture headers are identical. At
+instruction 14,829,511 `0050:2AF9` writes 1 to `[0x3bc7]`, the drive number,
+and every subsequent `INT 13h` targets drive 1.
+
+The disk identity is checked at `02FF9`-`03019`: asset 30 of the `DS:136B`
+table loads sector 1 to `0x68B1`, and `03015` compares its first byte against
+`[0x11A4]`. The first byte of the label is the ASCII disk digit. The check
+executes twice in the EGA trace, reading `'0'` at instruction 5,954,344 and
+`'1'` at 14,842,799, both matching; the mismatch path at `0301B` does not
+execute.
+
+Decoding disk 2's catalogue with the same code yields 45 of 47 pictures. The
+two failures are the entries whose compressed length is 145 bytes.
+
+---
+
+## Text encoding
+
+All game text on both disks uses one encoding:
+
+| byte | meaning |
+|---|---|
+| `0x81`-`0xFA` | lowercase letter or punctuation, value minus `0x20` |
+| `0x20`-`0x7E` | uppercase, digits and punctuation, plain ASCII |
+| `0x0D` | line break within a message |
+| `0xFF` | end of string |
+| `0x00` | padding |
+| below `0x20`, not `0x0D` | runtime substitution placeholder |
+
+`&` in the source data renders as an apostrophe: `governor&s`, `D&COLIGNY`.
+
+Two storage forms appear. Event messages occupy fixed 256-byte slots, one
+message per slot, zero-padded to the boundary, so the game indexes them by
+number rather than scanning. Name and menu tables are packed runs of
+`0xFF`-terminated strings with no padding.
+
+Three consecutive slots on disk 2, at `0x53000`, `0x53100` and `0x53200`
+(sectors 664-665):
+
+```
+You have captured the/royal Spanish treasure/fleet!  A flood of gold/
+and jewels pours into/the hold of your ship.
+
+You have captured the/Silver Train bearing/a fortune in silver/
+from the mines of Peru!/The crew sings lustily/as they haul it aboard.
+
+The once-proud town of/{02} is at your/mercy as the remainder/
+of the garrison flees./Your crew begins to round/up gold and valuables.
+```
+
+The `{02}` is a substitution placeholder; the town name is spliced in at
+display time.
+
+### Name tables
+
+Sectors 5-6 of disk 2 hold 112 `0xFF`-terminated entries, grouped by
+nationality in the same order as the `E4 SPANISH E5 ENGLISH E6 FRENCH
+E7 DUTCH E0 PIRATE` block on disk 1:
+
+| entries | group | examples |
+|---|---|---|
+| 1-5 | Spanish | ENRIQUEZ, OROPESA, RAMIREZ, VERGARD, DE CASAS |
+| 6-38 | English | FIELDING, MODYFORD, THATCHER, RACKHAM |
+| 39-70 | French | RAYNALE, D&COLIGNY, LE GRAND, OLONAIS, LA SALLE |
+| 71-102 | Dutch | VAAN RYHN, DE GRAFF, VAN HUSS, DE WITT, VAN KNUYT |
+| 103-112 | ranks | MR., ENSIGN, CAPTAIN, MAJOR, COLONEL, ADMIRAL, BARON, COUNT, MARQUIS, DUKE |
+
+### Extraction
+
+`scripts/pirates_dump_text.py` scans both images and writes
+`pirates/strings.txt` with byte offset, sector plus offset, and CHS for each
+string. Counts: 476 strings on disk 1, 158 on disk 2.
+
+Disk 1 carries the rank titles (`ENGLISH SEAHAWK`, `FRENCH CORSAIR`,
+`SPANISH RENEGADE`), historical pirate names (`JOHN HAWKINS`, `FRANCIS
+DRAKE`, `HENRY MORGAN`), configuration menus, the `Fatal Disk Error` handler,
+and the credits at sector 191. Disk 2 carries the event messages.
+
+The scan is a heuristic: a candidate is kept only if it is at least 12
+characters, is at least 60% letters, and its words are mostly single-case or
+title-case. Without that filter, compressed picture data yields short runs of
+mixed-case letters that decode as plausible strings; an unfiltered scan of
+both images returns 728 candidates, of which 94 are such false positives.
 
 ---
 
