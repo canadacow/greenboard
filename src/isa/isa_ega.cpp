@@ -51,6 +51,7 @@ void ISA_EGA::on_power_on() {
     active_start_ = 0;
     active_start_set_ = false;
     std::memset(scanline_regs_, 0, sizeof(scanline_regs_));
+    recompute_dot_clock();
     QueryPerformanceFrequency(&qpc_freq_);
     QueryPerformanceCounter(&qpc_start_);
 }
@@ -177,6 +178,7 @@ void ISA_EGA::on_io_write(uint16_t port, uint8_t val) {
     switch (port) {
         case 0x3C2:
             misc_ = val;
+            recompute_dot_clock();
             spdlog::debug("[EGA] misc=0x{:02X} (io={}, clk={}, page={})",
                          val, (val & 1) ? "3Dx" : "3Bx", (val >> 2) & 3, (val >> 5) & 1);
             return;
@@ -197,6 +199,8 @@ void ISA_EGA::on_io_write(uint16_t port, uint8_t val) {
                 if (seq_[seq_index_] != val)
                     spdlog::debug("[EGA] seq[{}]=0x{:02X}", seq_index_, val);
                 seq_[seq_index_] = val;
+                if (seq_index_ == SEQ_CLOCKING)
+                    recompute_dot_clock();
             }
             return;
 
@@ -443,16 +447,19 @@ bool ISA_EGA::displaying() const {
     return hcc_ < h_disp && line_ < v_displayed_lines() && !in_vsync_;
 }
 
-void ISA_EGA::on_cycle(Fiber) {
-    // Dot clock per Misc Output clock select:
-    //   00: "14 MHz from the processor I/O channel" -- the bus OSC
-    //       line, which is exactly 3x CLK (8284A divide-by-3), so
-    //       3 dots per CLK with no rate constants (like the CGA card).
-    //   01: the card's own 16.257 MHz crystal, free-running -- paced
-    //       as a ratio against the bus OSC reference.
-    //   1x: external/unused -- treat as the onboard crystal.
-    // Sequencer Clocking Mode bit 3 divides the dot clock by 2
-    // (320-wide modes). No CPU clock rate is assumed anywhere.
+// Dot clock per Misc Output clock select:
+//   00: "14 MHz from the processor I/O channel" -- the bus OSC line,
+//       which is exactly 3x CLK (8284A divide-by-3), so 3 dots per CLK
+//       with no rate constants (like the CGA card).
+//   01: the card's own 16.257 MHz crystal, free-running -- paced as a
+//       ratio against the bus OSC reference.
+//   1x: external/unused -- treat as the onboard crystal.
+// Sequencer Clocking Mode bit 3 divides the dot clock by 2 (320-wide
+// modes). No CPU clock rate is assumed anywhere.
+//
+// num/den only change on Misc Output or Sequencer Clocking writes, so
+// the quotient/remainder split is computed here, not per cycle.
+void ISA_EGA::recompute_dot_clock() {
     uint32_t num, den;
     if (((misc_ >> 2) & 3) == 0) {
         num = ISA_Bus::OSC_PER_CLK;
@@ -472,14 +479,26 @@ void ISA_EGA::on_cycle(Fiber) {
         dot_den_ = den;
         dot_acc_ = 0;
     }
-    dot_acc_ += num;
-    uint32_t dots = dot_acc_ / den;
-    dot_acc_ -= dots * den;
+    dots_base_ = num / den;
+    dots_rem_  = num % den;
+    char_w_    = (seq_[SEQ_CLOCKING] & 0x01) ? 8 : 9;
+}
 
-    uint32_t char_w = (seq_[SEQ_CLOCKING] & 0x01) ? 8 : 9;
+void ISA_EGA::on_cycle(Fiber) {
+    // Bresenham accumulator over the precomputed quotient/remainder:
+    // num = dots_base_*den + dots_rem_ with dot_acc_ < den, so
+    // dot_acc_ + dots_rem_ < 2*den and at most one carry per CLK.
+    // Emits the exact dot sequence of the old per-cycle division.
+    uint32_t dots = dots_base_;
+    dot_acc_ += dots_rem_;
+    if (dot_acc_ >= dot_den_) {
+        dot_acc_ -= dot_den_;
+        ++dots;
+    }
+
     dot_counter_ += dots;
-    while (dot_counter_ >= char_w) {
-        dot_counter_ -= char_w;
+    while (dot_counter_ >= char_w_) {
+        dot_counter_ -= char_w_;
 
         // --- One character clock ---
         hcc_++;

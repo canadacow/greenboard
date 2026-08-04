@@ -222,7 +222,13 @@ public:
     uint8_t debug_peek(uint32_t addr) const;
 
     void card_save(cereal::BinaryOutputArchive& ar) override { serialize(ar); }
-    void card_load(cereal::BinaryInputArchive& ar) override { serialize(ar); }
+    void card_load(cereal::BinaryInputArchive& ar) override {
+        serialize(ar);
+        // Re-derive dot-clock decomposition from the loaded registers
+        // (same one-dot-of-phase worst case as before: dot_den_ is not
+        // serialized, so a clock-source mismatch restarts the phase).
+        recompute_dot_clock();
+    }
     template <class Archive> void serialize(Archive& ar) {
         ar(cereal::binary_data(&vram_[0][0], sizeof(vram_)),
            cereal::binary_data(latch_, sizeof(latch_)),
@@ -299,6 +305,15 @@ private:
     // switched and the phase restarts. Deliberately not serialized
     // (worst case: one dot of phase after a save-state load).
     uint32_t dot_den_ = 0;
+    // Hoisted dot-clock decomposition (recompute_dot_clock): num/den
+    // depend only on Misc Output clock select and Sequencer Clocking
+    // Mode, so the quotient/remainder split is computed at register
+    // write time. on_cycle advances dots_base_ per CLK plus one carry
+    // when dot_acc_ wraps -- no per-cycle division.
+    uint32_t dots_base_ = 3;
+    uint32_t dots_rem_ = 0;
+    uint32_t char_w_ = 9;
+    void recompute_dot_clock();
     uint32_t dot_counter_ = 0;  // dots within current character clock
     uint32_t hcc_ = 0;          // horizontal character counter
     uint32_t line_ = 0;         // scanline counter within frame
