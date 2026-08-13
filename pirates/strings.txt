@@ -1,0 +1,1948 @@
+========================================================================
+pirates_1.img  (368640 bytes, 720 sectors)
+========================================================================
+00002F  sec   0+ 47  c 0 h0 s 1  Fatal Disk Error - BIOS Error # 0-0
+000200  sec   1+  0  c 0 h0 s 2  0-PIRATE GAME DISK
+001001  sec   8+  1  c 0 h0 s 9  ENGLISH SEAHAWK
+001051  sec   8+ 81  c 0 h0 s 9  FRENCH CORSAIR
+0010A1  sec   8+161  c 0 h0 s 9  DUTCH PRIVATEER
+0010F1  sec   8+241  c 0 h0 s 9  ENGLISH EXPLORER
+001141  sec   8+321  c 0 h0 s 9  FRENCH ADVENTURER
+001191  sec   8+401  c 0 h0 s 9  DUTCH TRADER
+0011E1  sec   8+481  c 0 h0 s 9  SPANISH RENEGADE
+001231  sec   9+ 49  c 0 h1 s 1  ENGLISH ADVENTURER
+001281  sec   9+129  c 0 h1 s 1  FRENCH HUGUENOT
+0012D1  sec   9+209  c 0 h1 s 1  FRENCH PRIVATEER
+001321  sec   9+289  c 0 h1 s 1  DUTCH ADVENTURER
+001371  sec   9+369  c 0 h1 s 1  ENGLISH BUCCANEER
+0013C1  sec   9+449  c 0 h1 s 1  FRENCH BUCCANEER
+001411  sec  10+ 17  c 0 h1 s 2  DUTCH ADVENTURER
+001461  sec  10+ 97  c 0 h1 s 2  ENGLISH PIRATE
+0014B1  sec  10+177  c 0 h1 s 2  SPANISH COSTA GUARDA,{08}
+001501  sec  10+257  c 0 h1 s 2  JOHN HAWKINS
+001551  sec  10+337  c 0 h1 s 2  FRANCIS DRAKE
+001641  sec  11+ 65  c 0 h1 s 3  HENRY MORGAN
+016454  sec 178+ 84  c 9 h1 s 8  Fatal Disk Error - BIOS Error # 0
+016755  sec 179+341  c 9 h1 s 9  Fatal Disk Error - BIOS Error # 0
+017E33  sec 191+ 51  c10 h1 s 3  COPYRIGHT (C)  1987  MICROPROSE INC.
+017E5B  sec 191+ 91  c10 h1 s 3  ALL RIGHTS RESERVED
+017E88  sec 191+136  c10 h1 s 3  MICHAEL HAIRE
+017E99  sec 191+153  c10 h1 s 3  DOCUMENTATION
+017EAA  sec 191+170  c10 h1 s 3  SCENARIO DESIGN
+017EBD  sec 191+189  c10 h1 s 3  ARNOLD HENDRICK
+017ED0  sec 191+208  c10 h1 s 3  QUALITY ASSURANCE
+017EE5  sec 191+229  c10 h1 s 3  ALAN  ROIREAU
+017EF6  sec 191+246  c10 h1 s 3  LARRY  MARTIN
+017F16  sec 191+278  c10 h1 s 3  CHRIS  TAORMINO
+017F29  sec 191+297  c10 h1 s 3  ANIMATION ARTWORK
+017F3E  sec 191+318  c10 h1 s 3  MICHAEL HAIRE
+017F4F  sec 191+335  c10 h1 s 3  MURRAY TAYLOR
+017F6D  sec 191+365  c10 h1 s 3  GREGG TAVARES
+017F8D  sec 191+397  c10 h1 s 3  RANDALL MASTELLER
+017FAF  sec 191+431  c10 h1 s 3  SOUND EFFECTS
+017FCC  sec 191+460  c10 h1 s 3  !{09}
+                                  {01}GRAPHICS CONFIGURATION
+018013  sec 192+ 19  c10 h1 s 4  DRIVE CONFIGURATION
+01802A  sec 192+ 42  c10 h1 s 4   1) 1 FLOPPY DRIVE 
+018041  sec 192+ 65  c10 h1 s 4   2) 2 FLOPPY DRIVES
+018055  sec 192+ 85  c10 h1 s 4  !{0B}{16}{01}CONTROL CONFIGURATION
+0180BF  sec 192+191  c10 h1 s 4  MOVE YOUR JOYSTICK TO THE
+0180F9  sec 192+249  c10 h1 s 4  AND PRESS THE FIRE BUTTON
+01857E  sec 194+382  c10 h1 s 6  COLOR MONITOR NEEDED!
+018F0B  sec 199+267  c11 h0 s 2  CITY INFORMATION
+018F1F  sec 199+287  c11 h0 s 2  SELECT A CITY:
+019003  sec 200+  3  c11 h0 s 3  BATTLE SAILS
+019040  sec 200+ 64  c11 h0 s 3   DISK I/O ERROR NR
+0194A2  sec 202+162  c11 h0 s 5  ing&s Advisor
+0194B9  sec 202+185  c11 h0 s 5  Lt. Governor
+0194C6  sec 202+198  c11 h0 s 5  Fleet Admiral
+0194E0  sec 202+224  c11 h0 s 5  Plantation Owner
+0194F1  sec 202+241  c11 h0 s 5  Wealthy Merchant
+01950A  sec 202+266  c11 h0 s 5  Sugar Planter
+019518  sec 202+280  c11 h0 s 5  Merchant Captain
+01952A  sec 202+298  c11 h0 s 5  ouncilmember
+01955D  sec 202+349  c11 h0 s 5  Sailing Master
+0195B0  sec 202+432  c11 h0 s 5  THE FURTHER ADVENTURES
+                                  OF THE PIRATE 
+0195D7  sec 202+471  c11 h0 s 5  PIRATE&S HALL OF FAME
+019621  sec 203+ 33  c11 h0 s 6  Your pirating days
+                                  are at an end. As
+                                  a result of your
+                                  seafaring exploits
+                                  you become a
+                                  
+019678  sec 203+120  c11 h0 s 6  Thank you, Good Bye!
+01968D  sec 203+141  c11 h0 s 6  Do you wish to play
+                                  another game of PIRATES?
+                                   Yes
+                                   No
+0196C3  sec 203+195  c11 h0 s 6  Do you wish to have your
+                                  exploits entered into the
+                                  Pirate Hall of Fame?
+                                   Yes
+                                   No
+019714  sec 203+276  c11 h0 s 6  The lure of the sea is strong
+                                  and you may still have a
+                                  few good years left in you.
+                                  Will you...
+                                   Remain in retirement?
+                                   Return to the pirate life?
+019809  sec 204+  9  c11 h0 s 7  You achieved the title of
+                                  
+019824  sec 204+ 36  c11 h0 s 7  You failed to achieve any
+                                  rank
+019843  sec 204+ 67  c11 h0 s 7   penniless pauper
+019855  sec 204+ 85  c11 h0 s 7   very poor man
+019864  sec 204+100  c11 h0 s 7   man of average wealth
+01987B  sec 204+123  c11 h0 s 7   somewhat properous man
+019893  sec 204+147  c11 h0 s 7   rather wealthy man
+0198A7  sec 204+167  c11 h0 s 7   very wealthy man
+0198B9  sec 204+185  c11 h0 s 7  n extremely wealthy man
+0198D1  sec 204+209  c11 h0 s 7  n extremely wealthy man
+0198E9  sec 204+233  c11 h0 s 7  4{12}
+                                  during your career; making
+                                  you a
+01990D  sec 204+269  c11 h0 s 7   acres of land.
+01992F  sec 204+303  c11 h0 s 7  You accumulated the sum
+                                  of
+01994A  sec 204+330  c11 h0 s 7   member
+                                  of your community.
+019965  sec 204+357  c11 h0 s 7  an undistinguished
+019978  sec 204+376  c11 h0 s 7  a little-known
+019992  sec 204+402  c11 h0 s 7  a creditable
+01999F  sec 204+415  c11 h0 s 7  a well respected
+0199B0  sec 204+432  c11 h0 s 7  a greatly admired
+0199C2  sec 204+450  c11 h0 s 7  a very important
+0199D3  sec 204+467  c11 h0 s 7  an extremely important
+0199F4  sec 204+500  c11 h0 s 7  ; making you
+                                  
+019A0C  sec 205+ 12  c11 h0 s 8  cautious and cowardly
+019A22  sec 205+ 34  c11 h0 s 8  quiet and cautious
+019A35  sec 205+ 53  c11 h0 s 8  competent and active
+019A4A  sec 205+ 74  c11 h0 s 8  active and daring
+019A5C  sec 205+ 92  c11 h0 s 8  daring and bold
+019A6C  sec 205+108  c11 h0 s 8  bold and fearless
+019A7E  sec 205+126  c11 h0 s 8  brave, bold and fearless
+019A97  sec 205+151  c11 h0 s 8  Your exploits on the
+                                  high seas leave you
+                                  with a reputation as a
+                                  
+019AD9  sec 205+217  c11 h0 s 8  You were wounded
+019AF1  sec 205+241  c11 h0 s 8  in the course of your travels.
+019B11  sec 205+273  c11 h0 s 8  You succeeded in rescuing
+019B33  sec 205+307  c11 h0 s 8   of your family.
+019B44  sec 205+324  c11 h0 s 8  You were unable to
+                                  find a bride.
+019B65  sec 205+357  c11 h0 s 8  Your bride is a
+019B75  sec 205+373  c11 h0 s 8   shrewish and
+                                  pestersome creature.
+019B98  sec 205+408  c11 h0 s 8   friendly and
+                                  attractive woman.
+019BB8  sec 205+440  c11 h0 s 8   lovely and
+                                  cheerful girl.
+019BD3  sec 205+467  c11 h0 s 8  n exciting and
+                                  beautiful creature.
+019DFB  sec 206+507  c11 h0 s 9  q{13}h{0F}{01}d from privateering
+                                  at the age of
+019E29  sec 207+ 41  c11 h1 s 1  You become a
+                                  
+019E37  sec 207+ 55  c11 h1 s 1  sad and bitter
+019E46  sec 207+ 70  c11 h1 s 1  lonely and quiet
+019E57  sec 207+ 87  c11 h1 s 1  quiet and contented
+019E6B  sec 207+107  c11 h1 s 1  contented and cheerful
+019E82  sec 207+130  c11 h1 s 1  cheerful and happy
+019E95  sec 207+149  c11 h1 s 1  happy and fun-loving
+019EAA  sec 207+170  c11 h1 s 1  Your share of the expedition&s
+                                  plunder is
+019ED4  sec 207+212  c11 h1 s 1   gold pieces.
+                                  Your performance in this voyage
+                                  leaves you with a reputation as
+                                  a 
+019F26  sec 207+294  c11 h1 s 1  PIRATE POINTS: 
+01A021  sec 208+ 33  c11 h1 s 2   is bustling
+                                  with activity.  Do you:
+01A06F  sec 208+111  c11 h1 s 2  Trade with a merchant
+01A0BF  sec 208+191  c11 h1 s 2  You can&t do that!
+01A13D  sec 208+317  c11 h1 s 2  DEAD RECKONING LONGITUDE: 
+01A15B  sec 208+347  c11 h1 s 2  LATITUDE: ?? N
+01A1B9  sec 208+441  c11 h1 s 2  The Treasure Fleet
+01A1CC  sec 208+460  c11 h1 s 2  the Treasure Fleet
+01A1DF  sec 208+479  c11 h1 s 2  The Silver Train
+01A1F0  sec 208+496  c11 h1 s 2  the Silver Train
+01A201  sec 209+  1  c11 h1 s 3  0 GOLD PCS. PLUNDERED!!
+01A229  sec 209+ 41  c11 h1 s 3   sailors
+                                  wish to join our crew.
+                                   Take them
+                                   Leave them
+01A260  sec 209+ 96  c11 h1 s 3  LEAVE BEHIND
+01A288  sec 209+136  c11 h1 s 3  We have space for
+01A29A  sec 209+154  c11 h1 s 3   tons
+                                  in the hold.
+                                  Shall we keep her?
+                                   Yes, send a prize crew
+                                   No, plunder and sink her
+01A2F2  sec 209+242  c11 h1 s 3  #Captain, we&ve captured
+                                  
+01A321  sec 209+289  c11 h1 s 3  colors, captain.
+                                  Shall we?
+                                   Close for battle
+                                   Hail for news
+                                   Sail away
+01A368  sec 209+360  c11 h1 s 3  !
+                                  He&s chasing us, captain!"
+01A3AB  sec 209+427  c11 h1 s 3  She looks like a
+                                  
+01A3BD  sec 209+445  c11 h1 s 3  , captain.
+                                  Shall we?
+                                   Investigate
+                                   Sail away
+01A472  sec 210+114  c11 h1 s 4  SPACE IN HOLD:
+01A4A0  sec 210+160  c11 h1 s 4   to transfer cargo,
+01A4DC  sec 210+220  c11 h1 s 4  Which weapon
+                                  will you use?
+                                   Rapier
+                                   Longsword
+                                   Cutlass
+01A52B  sec 210+299  c11 h1 s 4  Treasure Fleet in
+01A53D  sec 210+317  c11 h1 s 4  Silver Train in
+01A54D  sec 210+333  c11 h1 s 4  Captured the Treasure Fleet
+01A569  sec 210+361  c11 h1 s 4  Captured the Silver Train
+01A5EA  sec 210+490  c11 h1 s 4  Indians attack
+01A5F9  sec 210+505  c11 h1 s 4  New gold mine at
+01A60A  sec 211+ 10  c11 h1 s 5  Malaria strikes
+01A61A  sec 211+ 26  c11 h1 s 5  New governor in
+01A62A  sec 211+ 42  c11 h1 s 5  Pirates plunder
+01A63A  sec 211+ 58  c11 h1 s 5   offers pirate amnesty!
+01A656  sec 211+ 86  c11 h1 s 5  Found buried treasure!
+01A6C9  sec 211+201  c11 h1 s 5   waters,"
+                                  the Master reminds.
+01A6E8  sec 211+232  c11 h1 s 5  Shall we:
+                                   Investigate
+                                   Continue voyage
+01A710  sec 211+272  c11 h1 s 5  #Sail Ho!"
+                                  The lookout reports a
+                                  sail on the horizon.
+01A74E  sec 211+334  c11 h1 s 5  Not enough gold.
+01A75F  sec 211+351  c11 h1 s 5  Are you sure
+                                  you want to
+                                  
+01A783  sec 211+387  c11 h1 s 5  end the game?
+01A7B2  sec 211+434  c11 h1 s 5  As captain (
+01A7BF  sec 211+447  c11 h1 s 5  divide plunder?
+01A807  sec 212+  7  c11 h1 s 6  a few months ago.
+01A819  sec 212+ 25  c11 h1 s 6  Nothing happens
+                                  at the tavern.
+01A865  sec 212+101  c11 h1 s 6  A traveller from
+                                  
+01A877  sec 212+119  c11 h1 s 6   offers to
+                                  sell you information
+                                  for
+01A89B  sec 212+155  c11 h1 s 6  0 gold pieces.
+                                  Do you agree?
+                                   Yes
+                                   No
+01A8DF  sec 212+223  c11 h1 s 6  A rowdy group of
+01A8F6  sec 212+246  c11 h1 s 6  asks to join your crew.
+                                  Do you:
+01A917  sec 212+279  c11 h1 s 6   Sign them up
+                                   Turn them away
+01A93C  sec 212+316  c11 h1 s 6  The Governor has
+                                  nothing to say.
+01A96D  sec 212+365  c11 h1 s 6  we are allies
+                                  with the 
+01A986  sec 212+390  c11 h1 s 6  we are at war
+                                  with the 
+01A9CB  sec 212+459  c11 h1 s 6  enemy&s ships and towns!
+01A9E4  sec 212+484  c11 h1 s 6  Roll call reveals
+                                  that
+01A9FB  sec 212+507  c11 h1 s 6   crew members
+                                  have deserted.
+01AA18  sec 213+ 24  c11 h1 s 7   jumps
+                                  overboard and escapes!
+01AA56  sec 213+ 86  c11 h1 s 7    PIRATE TREASURE MAP
+01AA7D  sec 213+125  c11 h1 s 7    MAP TO LOST INCA TREASURE!
+01AA9A  sec 213+154  c11 h1 s 7    ... SOMEWHERE NEAR 
+01AAB3  sec 213+179  c11 h1 s 7   Continue Travels
+                                   Party Status
+                                   Personal Status
+                                   Ship&s Log
+                                   Maps
+01AAF7  sec 213+247  c11 h1 s 7   Cities
+                                   Take Sun Sight
+01AB25  sec 213+293  c11 h1 s 7   Join Parties
+01AB34  sec 213+308  c11 h1 s 7   Divide Party
+01AB88  sec 213+392  c11 h1 s 7  Ship repaired
+01ABBB  sec 213+443  c11 h1 s 7  Would you like any
+                                  ships repaired?
+01ABDE  sec 213+478  c11 h1 s 7  Would you care to
+                                  sell any ships?
+01AC00  sec 214+  0  c11 h1 s 8  We do not trade with pirates!
+01AC2E  sec 214+ 46  c11 h1 s 8  One of your ships is sunk!
+01AC49  sec 214+ 73  c11 h1 s 8  As you approach the town
+                                  the fort opens fire.
+01AC78  sec 214+120  c11 h1 s 8   Sail into harbor
+01AC8B  sec 214+139  c11 h1 s 8   March into town
+01ACA7  sec 214+167  c11 h1 s 8   Attack town
+                                   Sneak into town
+                                   Leave town
+01ACD2  sec 214+210  c11 h1 s 8  The Treasure Fleet is in the harbor!
+01ACF8  sec 214+248  c11 h1 s 8  The Silver Train is in town!
+01AD18  sec 214+280  c11 h1 s 8   flag flies over the town.
+01AD3A  sec 214+314  c11 h1 s 8  You have arrived at the lovely
+01AD5A  sec 214+346  c11 h1 s 8  inland village of 
+01AD6E  sec 214+366  c11 h1 s 8  sea-side town of 
+01AD8D  sec 214+397  c11 h1 s 8  A fort guards
+01AD9B  sec 214+411  c11 h1 s 8   the entrance.
+01ADB6  sec 214+438  c11 h1 s 8   BATTLE SAILS 
+01ADD6  sec 214+470  c11 h1 s 8   LOWERING SAIL
+01ADE6  sec 214+486  c11 h1 s 8   RAISING SAIL 
+01B065  sec 216+101  c12 h0 s 1   WINDS FROM THE 
+01B0B6  sec 216+182  c12 h0 s 1  the enemy captain
+01B0D2  sec 216+210  c12 h0 s 1  Too much cargo.
+01B0E2  sec 216+226  c12 h0 s 1  Not enough crew:
+                                  one ship lost.
+01B182  sec 216+386  c12 h0 s 1  FAST GALLEON
+01B1FF  sec 216+511  c12 h0 s 1  00 Citizens.
+01B243  sec 217+ 67  c12 h0 s 2  swashbuckler
+01B33B  sec 217+315  c12 h0 s 2  Captain, we have only
+                                  
+01B352  sec 217+338  c12 h0 s 2   day&s food left.
+01B37C  sec 217+380  c12 h0 s 2  cannon ready for battle.
+                                  Winds are 
+01B3C8  sec 217+456  c12 h0 s 2  . Which
+                                  Ship will you command?
+01B3F9  sec 217+505  c12 h0 s 2  (Letter of Marque)
+01B44A  sec 218+ 74  c12 h0 s 3  Personal Status: 
+01B4CF  sec 218+207  c12 h0 s 3  The Sailing Master takes you
+01B4EC  sec 218+236  c12 h0 s 3  aside.  #Here in 
+01B4FE  sec 218+254  c12 h0 s 3  you&ll probably be wantin& to
+01B526  sec 218+294  c12 h0 s 3   Governor and
+01B534  sec 218+308  c12 h0 s 3  visit a tavern or two. The
+01B54F  sec 218+335  c12 h0 s 3  men&ll be anxious for plunder
+01B56D  sec 218+365  c12 h0 s 3  and adventure so we needn&t
+01B589  sec 218+393  c12 h0 s 3  be sightseein& for too long.
+01B5E3  sec 218+483  c12 h0 s 3  Welcome to #PIRATES!"
+                                  Return with us to the
+                                  golden age of Buccaneering
+                                  on the Spanish Main.
+                                  Do you wish to...
+                                   Start a new career?
+                                   Continue a saved game?
+                                   Command a Famous Expedition?
+01B845  sec 220+ 69  c12 h0 s 5  Baron De Pointis, 1697)
+01B85D  sec 220+ 93  c12 h0 s 5  Do you wish to select a
+                                  special historical period?
+                                   No, thanks
+                                   Yes
+01B8A1  sec 220+161  c12 h0 s 5  Select a time period:
+                                   The Silver Empire (1560)
+                                   Merchants and Smugglers (1600)
+                                   The New Colonists (1620)
+                                   War For Profit (1640)
+                                   The Buccaneer Heroes (1660)
+                                   Pirates& Sunset (1680)
+01B957  sec 220+343  c12 h0 s 5  What is your family name?
+                                  (Smith, Jones, ETC.)   
+                                  
+                                      Your name?           
+01B9BA  sec 220+442  c12 h0 s 5  Which ships will
+                                  you leave?
+                                   Done
+                                  Your Party
+01B9F2  sec 220+498  c12 h0 s 5  Too many parties
+01BA09  sec 221+  9  c12 h0 s 6  ENEMY CAPTAIN
+01BA23  sec 221+ 35  c12 h0 s 6  , which
+                                  Difficulty Level
+                                  will you choose?
+                                   Apprentice
+                                   Journeyman
+                                   Adventurer
+                                   Swashbuckler
+01BA7F  sec 221+127  c12 h0 s 6  Which special ability
+                                  do you have?
+                                   Skill at Fencing
+                                   Skill at Navigation
+                                   Skill at Gunnery
+                                   Wit and Charm
+                                   Skill at Medicine
+01BAFD  sec 221+253  c12 h0 s 6  He&s overtaking us, captain.
+                                  We&ll have to fight!
+01BB2F  sec 221+303  c12 h0 s 6  INCOGNITOFILE NOT FOUND
+01BB47  sec 221+327  c12 h0 s 6  Which Saved Game do
+                                  you wish to continue?
+                                   Saved Game 1
+                                   Saved Game 2
+                                   Saved Game 3
+                                   Saved Game 4
+01BBA9  sec 221+425  c12 h0 s 6  Load completed! Now,
+                                  
+01BBC4  sec 221+452  c12 h0 s 6  Not an Initialized Save Disk
+01BC2A  sec 222+ 42  c12 h0 s 7   into Drive A:
+01BC39  sec 222+ 57  c12 h0 s 7   into Drive B:
+01BC48  sec 222+ 72  c12 h0 s 7  your desperate attack on 
+01BC62  sec 222+ 98  c12 h0 s 7  your bold capture of the 
+01BC7C  sec 222+124  c12 h0 s 7  your uneventful voyage.
+01BC94  sec 222+148  c12 h0 s 7  your ambitious plans.
+01BED6  sec 223+214  c12 h0 s 8  2-PIRATE SAVE DISK
+01C5D8  sec 226+472  c12 h1 s 2  PIRATES!PIRATES!
+023F35  sec 287+309  c15 h1 s 9  Fatal Disk Error - BIOS Error # 0
+024E48  sec 295+ 72  c16 h0 s 8  yyyyyyyyyyyyyyyyyyyyyyyyyyyyy{
+024E88  sec 295+136  c16 h0 s 8  yyyyyyyyyyyyyyyyyyyyyyyyyyyy{
+02531C  sec 297+284  c16 h1 s 1  y{11}qy{yyyyy{19}yyqyyyyyy
+028F73  sec 327+371  c18 h0 s 4  fffwfwfwfwfwfff
+028F86  sec 327+390  c18 h0 s 4  fffffffffffff
+029815  sec 332+ 21  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+029855  sec 332+ 85  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+029895  sec 332+149  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+0298D5  sec 332+213  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+029915  sec 332+277  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+029955  sec 332+341  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+029995  sec 332+405  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+0299D5  sec 332+469  c18 h0 s 9  Fatal Disk Error - BIOS Error # 0
+02AA15  sec 341+ 21  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02AA55  sec 341+ 85  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02AA95  sec 341+149  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02AAD5  sec 341+213  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02AB15  sec 341+277  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02AB55  sec 341+341  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02AB95  sec 341+405  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02ABD5  sec 341+469  c18 h1 s 9  Fatal Disk Error - BIOS Error # 0
+02BC15  sec 350+ 21  c19 h0 s 9  Fatal Disk Error - BIOS Error # 0
+030CE0  sec 390+224  c21 h1 s 4  YOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGIYOGI
+031C85  sec 398+133  c22 h0 s 3  !EHGBABHGHEFB5(CD)E10CBABFCEH10CD
+031CE3  sec 398+227  c22 h0 s 3  v{08}
+                                  5ABEAFGFHCDC
+031D32  sec 398+306  c22 h0 s 3  5A15BABCDEFGH5A5BABGCDH
+031D89  sec 398+393  c22 h0 s 3  10AB15CDEFGH
+03460D  sec 419+ 13  c23 h0 s 6  ABC(2ABC|BDBEC)
+04C900  sec 612+256  c34 h0 s 1  Through long, hard work, you
+                                  become a merchant captain.
+                                  Full of ambition, you cast
+                                  covetous eyes on the vast
+                                  wealth of the Spanish Main.
+                                  The final step is an audience
+                                  at court for royal approval.
+04CA00  sec 613+  0  c34 h0 s 2  #My loyal captain," says your
+                                  patron, #I can finance this
+                                  voyage.  However, I must be
+                                  assured you are the man for
+                                  the task. Do you know when
+                                  {01}arrives in
+                                  {02}?"
+04CB00  sec 613+256  c34 h0 s 2  Your vast knowledge encourages
+                                  your patron.  In a few months you
+                                  are running before the trade winds
+                                  with a fast, powerful warship
+                                  beneath your feet.  #Land ho!" cries
+                                  the lookout.  You have made
+                                  landfall in the West Indies!
+04CC00  sec 614+  0  c34 h0 s 3  Discouraged by the error, your
+                                  patrol&s support is minimal.
+                                  At sea your ignorance becomes
+                                  plain to the officers and crew.
+                                  They are less forgiving.  One
+                                  day you awake to the worst fear
+                                  of a ship&s captain, mutiny!
+04CD00  sec 614+256  c34 h0 s 3  Defeated, you and a few
+                                  supporters are put in a small,
+                                  leaky boat.  Taunts, jeers and
+                                  laughter ring out across the
+                                  water as you sail away, your
+                                  face flushed with shame.
+04CE00  sec 615+  0  c34 h0 s 4  You have gotten off to a
+                                  rather unpromising start
+                                  in your career. Perhaps
+                                  you should start over,
+                                  paying heed to your Silver
+                                  Train and Treasure Fleet
+                                  notes this time. Will you?
+                                   Start over.
+                                   Continue unpromising career.
+04CF00  sec 615+256  c34 h0 s 4  One night, playing cards in a
+                                  tavern, you overhear an old sea
+                                  captain.  #Mates, the Spanish
+                                  conquered Peru years ago. Some of
+                                  the treasure never reached Spain.
+                                  A fortune in Incan gold awaits a
+                                  bold man in the Caribbean!"
+04D000  sec 616+  0  c34 h0 s 5  Inspired by the tale, you seek
+                                  support for a voyage from
+                                  aristocratic friends.  #What do
+                                  you know of the West Indies?"
+                                  they demand.  #Do you know when
+                                  {01}arrives at
+                                  {02}?"
+04D100  sec 616+256  c34 h0 s 5  Your correct answer wins powerful
+                                  support.  Soon you have a royal
+                                  charter for a new colony in the
+                                  Indies.  But the land is poor, the
+                                  colonists are discouraged.  #Turn
+                                  back," they demand.  You must face
+                                  their leader, sword in hand!
+04D200  sec 617+  0  c34 h0 s 6  Victorious, you and your friends
+                                  put the malcontents ashore.  Now
+                                  it&s time to set course for
+                                  adventure, fame and fortune
+                                  along the fabled Spanish Main!
+04D300  sec 617+256  c34 h0 s 6  Dismayed by your ignorance, your
+                                  supporters withdraw.  Still the
+                                  lure of the West Indies calls.
+                                  Undaunted, you sign on as a
+                                  junior officer on a ship bound
+                                  for the Caribbean.
+04D400  sec 618+  0  c34 h0 s 7  You discover the captain is an
+                                  evil pirate! Finally, his torture
+                                  of innocent prisoners enrages you
+                                  beyond reason.  Sword in hand, you
+                                  bravely face him on the quarter-
+                                  deck while the crew looks on.
+04D500  sec 618+256  c34 h0 s 7  Years ago your family was poor and
+                                  starving.  Your future lay in the
+                                  New World, a land of opportunity
+                                  and hope. Entering the Caribbean
+                                  a hurricane wrecks your ship.
+                                  Clinging to a spar, you are
+                                  rescued by the Spanish.
+04D600  sec 619+  0  c34 h0 s 8  You are indentured to hard labor
+                                  on a sugar plantation.  One day
+                                  you chance upon some smugglers
+                                  in a far corner of the fields.
+                                  They casually ask, #When does
+                                  {01}arrive at
+                                  {02}?"
+04D700  sec 619+256  c34 h0 s 8  Impressed by your knowledge, the
+                                  smugglers elect you captain on the
+                                  spot.  That night you lead the
+                                  sturdy band in a sneak attack on a
+                                  small ship riding at anchor!
+04D800  sec 620+  0  c34 h0 s 9  The smugglers sneer at your
+                                  ignorance, but need a strong
+                                  back to haul cargoes ashore.
+                                  eager to escape debt slavery,
+                                  you join.  But alas, your
+                                  comrades have more surprises
+                                  in store for you!
+04D900  sec 620+256  c34 h0 s 9  You sail to a friendly port
+                                  nearby. A family friend introduces
+                                  you to the governor.  He provides
+                                  a #Letter of Marque" authorizing
+                                  attacks on enemy ships.  Now you
+                                  are ready to seek your fame and
+                                  fortune on the Spanish Main!
+04DA00  sec 621+  0  c34 h1 s 1  Young and poor, you seek your
+                                  fortune in the New World.  To
+                                  purchase passage, you indenture
+                                  yourself, binding you to work on
+                                  a sugar plantation for five
+                                  years as payment.  But on the
+                                  plantation your debts only grow.
+04DB00  sec 621+256  c34 h1 s 1  You decide to escape this life of
+                                  debt slavery.  You ask some local
+                                  seamen about joining the *Brethren
+                                  of the Coast.&  #Aye mate," they
+                                  reply, #but do you know when
+                                  {01}arrives at
+                                  {02}?"
+04DC00  sec 622+  0  c34 h1 s 2  The seamen are really buccaneers!
+                                  In need of knowledge, they invite
+                                  you to join their party.  But the
+                                  voyage is unprofitable.  The men
+                                  decide new leadership is required.
+                                  They nominate you to duel the
+                                  captain for command of the ship!
+04DD00  sec 622+256  c34 h1 s 2  You are happy living as an honest
+                                  seaman, but your uncle gambles
+                                  away all the family&s money.  To
+                                  help feed your starving mother,
+                                  you steal a piece of bread from
+                                  the back door of an aristocrat&s
+                                  mansion - and are caught!
+04DE00  sec 623+  0  c34 h1 s 3  After waiting months in a foul
+                                  prison, the judge hears your case.
+                                  #You common scum don&t take the
+                                  law seriously!" he snarls.
+                                  #Transportation to the colonies
+                                  for ten years hard labor will
+                                  teach you some honest work!"
+04DF00  sec 623+256  c34 h1 s 3  You and your sturdy band sail to
+                                  a friendly port.  There you arm
+                                  and provision the ship.  Your
+                                  charismatic personality brings
+                                  flocks of recruits from the
+                                  taverns, each seeking new wealth
+                                  on the Spanish Main!
+04E000  sec 624+  0  c34 h1 s 4  The governor of San Juan pockets
+                                  your gold and smiles. #It gives me
+                                  great pleasure to award you this
+                                  commision as Ensign in the Costa
+                                  Guarda." He laughs, #Now you can
+                                  legally repay those foreign devils
+                                  we&ve suffered for too long".
+04E100  sec 624+256  c34 h1 s 4  #Of course," the governor
+                                  continues, #you are obliged to
+                                  protect our shipping too.  But to
+                                  be sure you know the difference,
+                                  perhaps you will tell me when
+                                  {01}arrives at
+                                  {02}?"
+04E200  sec 625+  0  c34 h1 s 5  On your first voyage a small
+                                  convoy of enemy ships falls to
+                                  your squadron. One enemy cuts
+                                  grapples and starts away.  #Take
+                                  that ship," your captain yells,
+                                  #and she&s yours!"  Your party
+                                  jumps aboard just in time!
+04E300  sec 625+256  c34 h1 s 5  Victorious, you take the ship to a
+                                  friendly port, where you repair,
+                                  rearm and provision it. With your
+                                  promising reputation, finding a
+                                  crew at the local tavern is no
+                                  problem!  In just a few weeks your
+                                  sturdy band clamors to set sail.
+04E400  sec 626+  0  c34 h1 s 6  Your answer is wrong! Distrustful
+                                  of you, your commander assigns you
+                                  to the place of greatest danger in
+                                  the first battle.  You must lead
+                                  a leaky pinnace against a powerful
+                                  warship manned by trained soldiers!
+04E500  sec 626+256  c34 h1 s 6  Defeated and seriously wounded,
+                                  you are put ashore to recover.
+                                  From that day forth you are
+                                  called *unlucky&.  Credit for
+                                  ships and stores is unavailable,
+                                  and only the lowest, most
+                                  desperate seamen sign with you.
+04E600  sec 627+  0  c34 h1 s 7  Victorious
+                                  but...
+04E700  sec 627+256  c34 h1 s 7  As a protestant sea captain in
+                                  catholic France, you and your
+                                  family are imprisoned by order of
+                                  Cardinal Richelieu.  Finally, an
+                                  old friend of high station visits.
+                                  You plead with him, #Let me leave
+                                  France for the New World!"
+04E800  sec 628+  0  c34 h1 s 8  Years ago your family settled
+                                  in the New World.  Then a rich
+                                  grasping nobleman used a corrupt
+                                  judge to seize the family lands
+                                  and imprison you.  You escape
+                                  and begin a long search for
+                                  your lost family.
+04E900  sec 628+256  c34 h1 s 8  Finally, you encounter sailors in
+                                  a portside tavern, down to their
+                                  last few gold doubloons. #Mate,"
+                                  they call, #help us refill our
+                                  purses.  Come tell us when
+                                  {01}arrives at
+                                  {02}?"
+04EA00  sec 629+  0  c34 h1 s 9  Your skill as a merchant captain
+                                  is famous throughout Europe.  The
+                                  best traders employ you.  Finally,
+                                  an officer of the powerful West
+                                  Indies Company approaches
+                                  you with a proposition to
+                                  command a voyage to the Indies.
+04EB00  sec 629+256  c34 h1 s 9  A few months later your sturdy
+                                  ship and crew are in the West
+                                  Indies.  You encounter a Spanish
+                                  ship and hail them, only to find
+                                  yourself boarded!  #Foreign heretic
+                                  scum aren&t permitted here," snarls
+                                  their leader, drawing his sword.
+04EC00  sec 630+  0  c35 h0 s 1  Born into a family of sailors, you
+                                  too wish to seek your fortune at
+                                  sea.  The current war offers many
+                                  opportunities in the West Indies
+                                  for an enterprising young man.  The
+                                  tales of old, wealthy privateer
+                                  captains stir your blood.
+04ED00  sec 630+256  c35 h0 s 1  You decide to seek a life of
+                                  adventure.  In a seaside tavern
+                                  you meet a famous captain.  #I
+                                  need recent news," he says.
+                                  #Pray tell, when does
+                                  {01}arrive at
+                                  {02}?"
+04EE00  sec 631+  0  c35 h0 s 2  As a young man you fled your
+                                  family&s debt slavery on a sugar
+                                  plantation.  You live among the
+                                  buccaneers of the coast, learning
+                                  to shoot, to handle a sword, and
+                                  handle a ship.  Most importantly,
+                                  you learn bravery and leadership.
+04EF00  sec 631+256  c35 h0 s 2  You are born into a merchant
+                                  sailor family, inheriting a ship.
+                                  Alas, the new, restrictive trade
+                                  laws of England and France make
+                                  most voyages unprofitable.  Then
+                                  you hear that enforcement of these
+                                  regulations is lax in the Indies.
+04F000  sec 632+  0  c35 h0 s 3  On the eve of a great expedition,
+                                  the leader falls ill!  You claim
+                                  knowledge of the West Indies and
+                                  volunteer to take command of the
+                                  voyage.  #If you are so smart,"
+                                  a patron asks, #tell me when
+                                  {01}arrives at
+                                  {02}?"
+04F100  sec 632+256  c35 h0 s 3  You carefully consult
+                                  your notes and reply
+                                   #January"
+                                   #February"
+                                   #March"
+                                   #April"
+                                   #May"
+                                   #June"
+                                   #July"
+                                   #August"
+                                   #September"
+                                   #October"
+                                   #November"
+                                   #December"
+04F200  sec 633+  0  c35 h0 s 4  #To be more precise,
+                                  it will arrive...
+                                   Early in the month."
+                                   Late in the month."
+04F300  sec 633+256  c35 h0 s 4  After three days of
+                                  fruitless digging
+                                  the search is called
+                                  off.  There is no
+                                  treasure here.
+04FE00  sec 639+  0  c35 h1 s 1  #He was last seen
+                                  in the city of
+                                  {02}", the
+                                  governor adds.
+04FF00  sec 639+256  c35 h1 s 1  #I have information which
+                                  may be of value to you,"
+                                  {01} says.
+                                  #I will be quite happy to
+                                  enlighten you in exchange
+                                  for my freedom."  Do you:
+                                   Ask about Treasure Fleet
+                                   Ask about Silver Train
+                                   Hold him for ransom
+050000  sec 640+  0  c35 h1 s 2  As you sneak into town you
+                                  are recognized by one of
+                                  the governor&s guards.
+                                  #Halt, you cowardly
+                                  scum-pirate," he cries.
+050100  sec 640+256  c35 h1 s 2  Your former comrades take
+                                  pity on you and trade
+                                  you for a nobleman they
+                                  have captured.  They agree
+                                  to take you back as an
+                                  {01} captain.
+050200  sec 641+  0  c35 h1 s 3  In a dark corner of the
+                                  tavern a scruffy pirate
+                                  offers to sell you part
+                                  of an old treasure map
+                                  for {03}0 gold pieces.
+                                   Buy the map
+                                   No, thanks
+050300  sec 641+256  c35 h1 s 3  Over a delicious dinner
+                                  the governor offers you an
+                                  {01} Letter of Marque for
+                                  {03}0 pieces of gold.
+                                  Will you pay?
+                                   Yes.
+                                   No
+050400  sec 642+  0  c35 h1 s 4  #Though you have offended the
+                                  {01} crown, we may forgive
+                                  your piratical offenses for
+                                  {03}0 pieces of gold."
+                                  Will you pay?
+                                   Yes.
+                                   No
+050500  sec 642+256  c35 h1 s 4  The governor presents you
+                                  with an elaborately written
+                                  royal proclamation.  #In
+                                  recognition of your brave
+                                  and loyal service to the
+                                  {02} crown, I do gladly
+                                  confer upon you the title of
+                                  {01}!"
+050600  sec 643+  0  c35 h1 s 5   are quite
+                                  familiar with recent
+                                  comings and goings of
+                                  prominent persons of
+                                  {02}. Do you
+                                  wish to inquire about
+050700  sec 643+256  c35 h1 s 5  The crew swaggers off to
+                                  squander their hard-won
+                                  gold.  The local taverns
+                                  resound to the din of
+                                  drunken sea-chanteys!
+                                  Do you...
+                                   Plan another expedition.
+                                   Retire from privateering
+050800  sec 644+  0  c35 h1 s 6  Amid great anticipation
+                                  the plunder is counted
+                                  and divided.  Each crew
+                                  member&s share comes to
+                                  {03}0 gold pieces.  Most
+                                  of the crew feels quite
+                                  {01} with their portion.
+050901  sec 644+257  c35 h1 s 6  ) of
+                                  the party, you receive
+                                  {03} officer&s portions,
+                                  totalling
+050A00  sec 645+  0  c35 h1 s 7  #I have recently had
+                                  news of your long-lost
+                                  {02}," the governor
+                                  says.  #The Evil Spaniard
+                                  {01} knows your
+                                  {02}&s whereabouts."
+050B00  sec 645+256  c35 h1 s 7  #I shall also grant you
+                                  {03} acres of land in
+                                  recognition of your noble
+                                  deeds," the governor adds.
+050C00  sec 646+  0  c35 h1 s 8  The crew rushes off to
+                                  squander their hard-won
+                                  gold.  The local taverns
+                                  resound with the clamor
+                                  of drunken sailors!
+                                  Your adventure on the
+                                  Spanish Main is complete.
+050D00  sec 646+256  c35 h1 s 8  The governor introduces you
+                                  to his young daughter.  She
+                                  is presently being courted by
+                                  {01}, but she
+                                  seems interested in you!
+                                  Do you?
+                                   Make pleasant conversation
+                                   Propose marriage
+050E00  sec 647+  0  c35 h1 s 9  #Well! What cheek! HRMMMPH!
+                                  Just what kind of a lady
+                                  do you take me for?  You
+                                  are but a poor, unknown,
+                                  {02} captain and
+                                  I am a lady of beauty and
+                                  refinement" she exclaims.
+050F00  sec 647+256  c35 h1 s 9  #Oh! That&s so very nice
+                                  {01}," she replies.
+                                  #But my suitor is a wealthy
+                                  and very distinguished man.
+                                  Perhaps when you also have
+                                  distinguished yourself we
+                                  can speak of this again."
+051000  sec 648+  0  c36 h0 s 1  #You have captured my heart,
+                                  {01}.  Would that
+                                  I could be your bride.  My
+                                  suitor, however, is a very
+                                  jealous man.  He will likely
+                                  challenge you to a duel!"
+                                   Fight the duel
+                                   Retract your proposal
+051100  sec 648+256  c36 h0 s 1  Amid merriment and
+                                  celebration you and
+                                  your lovely bride
+                                  are married.
+051200  sec 649+  0  c36 h0 s 2  An accurate salvo of
+                                  cannon fire from the
+                                  fort drives you back
+                                  to the open sea.
+051300  sec 649+256  c36 h0 s 2  Your ship sails
+                                  out of range of
+                                  the enemy.  The
+                                  battle is over.
+051400  sec 650+  0  c36 h0 s 3  Using full sails and
+                                  skillful seamanship
+                                  the enemy vessel
+                                  pulls out of range.
+051500  sec 650+256  c36 h0 s 3  Your ship is holed
+                                  in a dozen places
+                                  and gradually sinks
+                                  beneath the waves.
+051600  sec 651+  0  c36 h0 s 4  The enemy ship catches
+                                  fire and is destroyed
+                                  as the flames reach
+                                  the gunpowder magazine.
+051700  sec 651+256  c36 h0 s 4  After a long chase
+                                  the sun sets, ending
+                                  the battle.
+051800  sec 652+  0  c36 h0 s 5  As you approach the enemy
+                                  ship, a white banner shoots
+                                  to the top of the mast.
+                                  #They&ve struck their colors
+                                  Captain!," the crew cheers.
+051900  sec 652+256  c36 h0 s 5  The Sailing Master warns
+                                  you, #The men be growin&
+                                  restless cap&n.  If ye
+                                  don&t find us plunder soon
+                                  me thinks they&ll mutiny!"
+051A00  sec 653+  0  c36 h0 s 6  Your ship is careened and
+                                  refitted.  Provisions are
+                                  collected and stowed.
+                                  News of your expedition
+                                  spreads among the islands.
+                                  Small groups of hardy men
+                                  return to join your band.
+051B00  sec 653+256  c36 h0 s 6  Your lieutenant confronts you
+                                  on the quarterdeck.  #Captain,
+                                  ye&re a skulker and a coward.
+                                  I am taking this ship to search
+                                  for plunder and Spanish gold!"
+                                  You draw your sword and attack
+                                  the mutinous lieutenant.
+051C00  sec 654+  0  c36 h0 s 7  With your last ship gone,
+                                  you are washed ashore on an
+                                  uncharted island.  The local
+                                  Indians feed you and help
+                                  you to regain your strength.
+                                  Many months pass..
+051D00  sec 654+256  c36 h0 s 7  One day a small ship arrives
+                                  at the island to resupply.
+                                  You recognize some of your
+                                  former crew members! They
+                                  agree to take you back as an
+                                  {01} captain.
+051E00  sec 655+  0  c36 h0 s 8  You have disgraced yourself
+                                  in personal combat!  Your
+                                  reputation is ruined!  It
+                                  will take many brave deeds
+                                  to cleanse this blot on
+                                  your honor.
+051F00  sec 655+256  c36 h0 s 8  Your men flee in panic as
+                                  the tide of battle turns
+                                  against them.  You bravely
+                                  fight on and are wounded.
+                                  You are imprisoned in
+                                  {02}.  Months pass
+                                  as you await your fate.
+052000  sec 656+  0  c36 h0 s 9  After three days of
+                                  fruitless digging
+                                  the search is called
+                                  off.  There is no
+                                  treasure here.
+052100  sec 656+256  c36 h0 s 9  You spot the Evil Spaniard
+                                  {01} sneaking out
+                                  a back entrance. He draws his
+                                  sword as you rush after him.
+052200  sec 657+  0  c36 h1 s 1  The two ships crash together
+                                  and boarding parties leap
+                                  over the rails.  In the swirl
+                                  and smoke of battle you spot
+                                  {01} approaching.
+052300  sec 657+256  c36 h1 s 1  With a jarring crash one
+                                  of your ships grinds
+                                  onto a shallow reef and
+                                  rapidly fills with water.
+052400  sec 658+  0  c36 h1 s 2  The crew is starving.
+                                  A surly group steals a
+                                  boat and deserts, taking
+                                  a portion of the plunder.
+052500  sec 658+256  c36 h1 s 2  The local governor flees
+                                  at the sight of your
+                                  victorious mob.  You may
+                                  install a new governor.
+                                  Shall he be...
+                                   Spanish,
+                                   English,
+                                   French,
+                                   or Dutch
+052600  sec 659+  0  c36 h1 s 3  As you flee the battle,
+                                  the undamaged enemy ship
+                                  overhauls a slow sailing
+                                  {01} from your fleet
+                                  and captures it.
+052700  sec 659+256  c36 h1 s 3  The town has had warning
+                                  of your ship&s approach.
+                                  {01} of their gold
+                                  has been hidden away.
+052800  sec 660+  0  c36 h1 s 4  You beach your ship
+                                  far from the fort.
+                                  Your men refuse to
+                                  march and return
+                                  to their ships.
+052900  sec 660+256  c36 h1 s 4  #Many years ago the Spanish
+                                  plundered the ancient Inca
+                                  capital. While transporting
+                                  the great riches to Spain,
+                                  a treasure galleon foundered
+                                  and sank.  By luck and craft
+                                  I acquired part of a map
+                                  to this incredible treasure."
+052A00  sec 661+  0  c36 h1 s 5  #You are a skilled and
+                                  able swordsman.  I will
+                                  tell you what I know.
+                                  {01} is held captive
+                                  on a remote plantation.
+                                  This map may help you
+                                  on your quest."
+052B00  sec 661+256  c36 h1 s 5  The governor&s daughter is
+                                  overwhelmed by your charm
+                                  and wit.  She agrees to
+                                  gather information for you
+                                  at the governor&s house.
+052C00  sec 662+  0  c36 h1 s 6  After dinner you visit your
+                                  {01}.  #I&ve made note
+                                  of the latest news and
+                                  gossip at the governor&s
+                                  house," she says.  #Look..
+052D00  sec 662+256  c36 h1 s 6  Your digging uncovers
+                                  a chest of solid oak!
+                                  Opening the box you find
+                                  {03}0 gleaming pieces
+                                  of gold and silver.
+052E01  sec 663+  1  c36 h1 s 7   is rescued!
+                                  After years of searching
+                                  you are at last reunited.
+                                  #I have a mysterious and
+                                  exciting tale to tell,"
+                                  {01} exclaims.
+052F00  sec 663+256  c36 h1 s 7  You have found the lost
+                                  Inca treasure!  Riches
+                                  beyond your wildest dreams
+                                  are laid before you!
+                                  100,000 gold pieces are
+                                  collected and carried
+                                  aboard your ship.
+053000  sec 664+  0  c36 h1 s 8  You have captured the
+                                  royal Spanish treasure
+                                  fleet!  A flood of gold
+                                  and jewels pours into
+                                  the hold of your ship.
+053100  sec 664+256  c36 h1 s 8  You have captured the
+                                  Silver Train bearing
+                                  a fortune in silver
+                                  from the mines of Peru!
+                                  The crew sings lustily
+                                  as they haul it aboard.
+053200  sec 665+  0  c36 h1 s 9  The once-proud town of
+                                  {02} is at your
+                                  mercy as the remainder
+                                  of the garrison flees.
+                                  Your crew begins to round
+                                  up gold and valuables.
+053301  sec 665+257  c36 h1 s 9  &s family
+                                  will pay a ransom of
+                                  {03}0 gold pieces for
+                                  his safe return, the
+                                  governor informs you.
+                                   Take the gold
+                                   Wait for a better offer
+053400  sec 666+  0  c37 h0 s 1  #So you have brought me
+                                  that despicable pirate,
+                                  {01}," the
+                                  governor observes.
+                                  #The king will be very
+                                  pleased at this news."
+053500  sec 666+256  c37 h0 s 1  Insert a Save disk into
+                                  Drive {01}: and select option
+                                   Return to game
+                                   Initialize game save disk
+                                   Save as game 1
+                                   Save as game 2
+                                   Save as game 3
+                                   Save as game 4
+053600  sec 667+  0  c37 h0 s 2  The months pass quickly
+                                  as you search for a way
+                                  out of your predicament.
+                                  Fortunately you are still
+                                  young and healthy.
+053700  sec 667+256  c37 h0 s 2  The passing months take
+                                  their toll on your spirits
+                                  and vitality.  There is
+                                  much yet to be done and
+                                  little time to waste.
+053800  sec 668+  0  c37 h0 s 3  The months pass slowly
+                                  with frequent periods of
+                                  discouragement and illness.
+                                  Perhaps it is time to quit
+                                  this life and settle down.
+053900  sec 668+256  c37 h0 s 3  Each month seems an eternity.
+                                  Advancing age and old battle
+                                  wounds combine to sap your
+                                  strength.  Perhaps you can
+                                  complete one more voyage.
+053A00  sec 669+  0  c37 h0 s 4  Your crew scatters to the
+                                  winds.  Advancing age and
+                                  old battle wounds combine
+                                  to sap your strength. Your
+                                  ship&s officers sign on
+                                  with a younger, more active
+                                  captain. You reluctantly
+                                  decide it is time to retire.
+053B00  sec 669+256  c37 h0 s 4  Your men scale the walls of
+                                  the fort. As the battle
+                                  rages, the fort&s commander
+                                  attacks you with his sword.
+053C00  sec 670+  0  c37 h0 s 5  Your men are scattered and
+                                  exhausted.  The attack on
+                                  {02} has failed.
+053D00  sec 670+256  c37 h0 s 5  The Sailing Master warns
+                                  you, #We&ve been sailin&
+                                  for many a month, cap&n.
+                                  The men are anxious to be
+                                  dividin& up the plunder."
+053E00  sec 671+  0  c37 h0 s 6  #I am disappointed that
+                                  you have failed to complete
+                                  the mission I gave to you."
+053F00  sec 671+256  c37 h0 s 6  #I have an urgent mission
+                                  for you," the Governor says.
+                                  Do you ...
+                                   Accept the mission.
+                                   Refuse the mission.
+0540CC  sec 672+204  c37 h0 s 7  GRAN GRANADA K!{02}
+0540E4  sec 672+228  c37 h0 s 7  GRAND BAHAMA{18}<@
+0541A4  sec 672+420  c37 h0 s 7  PR.CABELLO  DNO
+054204  sec 673+  4  c37 h0 s 8  SANT.DOMINGO{18}V[
+0542DC  sec 673+220  c37 h0 s 8  FLORIDA CHNL
+0542F4  sec 673+244  c37 h0 s 8  FLORIDA CHNL
+0544B4  sec 674+180  c37 h0 s 9  GRAN GRANADA K!{02}
+0544CC  sec 674+204  c37 h0 s 9  GRAND BAHAMA t}{01}
+054574  sec 674+372  c37 h0 s 9  PR.CABELLO  DNO
+054604  sec 675+  4  c37 h1 s 1  SANTA MARTA {18}V[
+054634  sec 675+ 52  c37 h1 s 1  SANTIGO VEGA A{04}
+05464C  sec 675+ 76  c37 h1 s 1  ST.AUGUSTINE uj{01}
+0546C4  sec 675+196  c37 h1 s 1  VILLAHERMOSA
+0546DC  sec 675+220  c37 h1 s 1  FLORIDA CHNL
+0546F4  sec 675+244  c37 h1 s 1  FLORIDA CHNL
+0548E4  sec 676+228  c37 h1 s 2  GRAN GRANADA K!{03}
+0549D4  sec 676+468  c37 h1 s 2  PR.CABELLO  DNO
+054A7C  sec 677+124  c37 h1 s 3  SANTA MARTA {18}V[
+054AAC  sec 677+172  c37 h1 s 3  SANTIGO VEGA A{04}
+054AC4  sec 677+196  c37 h1 s 3  ST.AUGUSTINE
+054B54  sec 677+340  c37 h1 s 3  VILLAHERMOSA
+054B6C  sec 677+364  c37 h1 s 3  FLORIDA CHNL
+054E04  sec 679+  4  c37 h1 s 5  PETIT GOAVE @NO
+054EAC  sec 679+172  c37 h1 s 5  SANTA MARTA {18}V[
+054EDC  sec 679+220  c37 h1 s 5  SANTIGO VEGA
+054F9C  sec 679+412  c37 h1 s 5  VILLAHERMOSA
+054FB4  sec 679+436  c37 h1 s 5  FLORIDA CHNL
+055204  sec 681+  4  c37 h1 s 7  PORT-DE-PAIX
+05521C  sec 681+ 28  c37 h1 s 7  PORT ROYALE DNO
+0552C4  sec 681+196  c37 h1 s 7  SANTA MARTA {18}V[
+05539C  sec 681+412  c37 h1 s 7  VILLAHERMOSA
+0553B4  sec 681+436  c37 h1 s 7  FLORIDA CHNL
+05561C  sec 683+ 28  c37 h1 s 9  PORT-DE-PAIX
+055634  sec 683+ 52  c37 h1 s 9  PORT ROYALE DNO
+055664  sec 683+100  c37 h1 s 9  PUERTO BELLO
+05567C  sec 683+124  c37 h1 s 9  RIO DE HACHA
+05579C  sec 683+412  c37 h1 s 9  VILLAHERMOSA
+0557B4  sec 683+436  c37 h1 s 9  FLORIDA CHNL
+057C00  sec 702+  0  c39 h0 s 1  DDDDDDDDDDDDDDD|
+057D11  sec 702+273  c39 h0 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+057DB1  sec 702+433  c39 h0 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+057E01  sec 703+  1  c39 h0 s 2  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+057EF1  sec 703+241  c39 h0 s 2  DDDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+057F41  sec 703+321  c39 h0 s 2  DDDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+057F92  sec 703+402  c39 h0 s 2  DDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+057FE1  sec 703+481  c39 h0 s 2  DDDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+058031  sec 704+ 49  c39 h0 s 3  @DDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+058081  sec 704+129  c39 h0 s 3  D{04}DD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+0581C1  sec 704+449  c39 h0 s 3  DDDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+058211  sec 705+ 17  c39 h0 s 4  DDDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+058262  sec 705+ 98  c39 h0 s 4  DDD{04}DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+0582B2  sec 705+178  c39 h0 s 4  DD@{04}DDDDDDDDDDDDDDDDDDDDDG
+058302  sec 705+258  c39 h0 s 4  DD@{04}DDDDDDDDDDDDDDDDDDDDG
+058352  sec 705+338  c39 h0 s 4  DD{04}{04}DDDDDDDDDDDDDDDDDDDD
+0583A0  sec 705+416  c39 h0 s 4  D@{04}D{04}{04}DDDDDDDDDDDDDDDDDDDODDDDDG
+058412  sec 706+ 18  c39 h0 s 5  DDDDDDDDDDDDDDDDDDDDDDDDDDO
+058446  sec 706+ 70  c39 h0 s 5  DDDDDDDDDDDDDDDDDDDDDDDDDDG
+058496  sec 706+150  c39 h0 s 5  DDDDDDDDDDDDDDDDDDDDDDDDDDD
+058503  sec 706+259  c39 h0 s 5  DDDDDDDDDDDDDDDDDDDDDDDDDG
+0585F3  sec 706+499  c39 h0 s 5  DDDDDDDDDDDDDDDDDDDDDDDDG
+058643  sec 707+ 67  c39 h0 s 6  DDDDDDDDDDDDDDDDDDDDDDDD{0C}
+058693  sec 707+147  c39 h0 s 6  DDDDDDDDDDDDDDDDDDDDDDD@0
+0586C4  sec 707+196  c39 h0 s 6  D{04}DD@{04}DDDDDDDDDDDDDDDDDDDDDDD
+0586E2  sec 707+226  c39 h0 s 6  DDDDDDDDDDDDDDDDDDDDDDDD
+05894B  sec 708+331  c39 h0 s 7  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+05899B  sec 708+411  c39 h0 s 7  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+0589EB  sec 708+491  c39 h0 s 7  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+058A3B  sec 709+ 59  c39 h0 s 8  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+058E1C  sec 711+ 28  c39 h1 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+058E6C  sec 711+108  c39 h1 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+058EBC  sec 711+188  c39 h1 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+058F0D  sec 711+269  c39 h1 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDG
+058F5D  sec 711+349  c39 h1 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+058FAE  sec 711+430  c39 h1 s 1  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+05904E  sec 712+ 78  c39 h1 s 2  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+05909E  sec 712+158  c39 h1 s 2  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+05913E  sec 712+318  c39 h1 s 2  DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDO
+0591F7  sec 712+503  c39 h1 s 2  DDDDDDDDDDDDDDDDDDDDDD
+059247  sec 713+ 71  c39 h1 s 3  DDDDDDDDDDDDDDDDDDDDDD@
+059297  sec 713+151  c39 h1 s 3  DDDDDDDDDDDDDDDDDDDDDD@
+0592E7  sec 713+231  c39 h1 s 3  DDDDDDDDDDDDDDDDDDDDDD
+059337  sec 713+311  c39 h1 s 3  DDDDDDDDDDDDDDDDDDDDDD
+059387  sec 713+391  c39 h1 s 3  DDDDDDDDDDDDDDDDDDDDD@
+0593D7  sec 713+471  c39 h1 s 3  DDDDDDDDDDDDDDDDDDDDD@
+059427  sec 714+ 39  c39 h1 s 4  DDDDDDDDDDDDDDDDDDDDD
+059477  sec 714+119  c39 h1 s 4  DDDDDDDDDDDDDDDDDDDDD
+0594C7  sec 714+199  c39 h1 s 4  DDDDDDDDDDDDDDDDDDDDD
+059517  sec 714+279  c39 h1 s 4  DDDDDDDDDDDDDDDDDDDD@
+059567  sec 714+359  c39 h1 s 4  DDDDDDDDDDDDDDDDDDDD@
+0595B7  sec 714+439  c39 h1 s 4  DDDDDDDDDDDDDDDDDDDD@
+059605  sec 715+  5  c39 h1 s 5  DDDDDDDDDDDDDDDDDDDDDD@
+059654  sec 715+ 84  c39 h1 s 5  DDDDDDDDDDDDDDDDDDDDDDDD
+0596A3  sec 715+163  c39 h1 s 5  DDDDDDDDDDDDD
+
+pirates_1.img: 476 strings
+
+========================================================================
+pirates_2.img  (368640 bytes, 720 sectors)
+========================================================================
+000174  sec   0+372  c 0 h0 s 1  IBMBIO  COMIBMDOS  COM
+00018D  sec   0+397  c 0 h0 s 1  Non-System disk or disk error${0A}
+                                  Replace and strike any key when ready{0A}
+                                  ${0A}
+                                  Disk boot failure$Copr. COMPAQ 1983-86
+000200  sec   1+  0  c 0 h0 s 2  1-PIRATE GAME DISK
+0033F1  sec  25+497  c 1 h0 s 8  ABCDBCDBCCBCDE
+006042  sec  48+ 66  c 2 h1 s 4  ABC(2ABC|BDBEC)
+007E5D  sec  63+ 93  c 3 h1 s 1  ACD2(:4CDBC|CD)
+008E2F  sec  71+ 47  c 3 h1 s 9  ABCDEEDCBBBCDEC
+009DAB  sec  78+427  c 4 h0 s 7  ABCD4(:3BCD|CBCD)
+00AB91  sec  85+401  c 4 h1 s 5  AAABBBCA(:4CC3B4A|2BBB2C)
+00B742  sec  91+322  c 5 h0 s 2  5ABCB8A3D|BCB6A6E2AD)
+00C3F2  sec  97+498  c 5 h0 s 8  P{04}{0C}ABABCABABAD
+00C421  sec  98+ 33  c 5 h0 s 9  P{04}{0C}ABABCABABAD
+00D346  sec 105+326  c 5 h1 s 7  2AECBA|B5CE3C2B3D)
+00D383  sec 105+387  c 5 h1 s 7  A2B5(ABCDE)AABBCC3D4E2AB2E
+00D3C8  sec 105+456  c 5 h1 s 7  A2B5(ABCDE)AABBCC3D4E2AB2D
+00E1BE  sec 112+446  c 6 h0 s 5  B5C2D3E2AD2E2BC2DE
+00F189  sec 120+393  c 6 h1 s 4  (A5BC5DD5CB5ADC2DB3AC)|EF)
+00F1D2  sec 120+466  c 6 h1 s 4  d{05}
+                                  ABCDE10AEDCB
+0108FF  sec 132+255  c 7 h0 s 7  CCDE(:3ABADED2C|ACDECEE)
+011540  sec 138+320  c 7 h1 s 4  ABCDEFE)|15C)
+01581C  sec 172+ 28  c 9 h1 s 2  25ABCD200EDCB
+016A17  sec 181+ 23  c10 h0 s 2  \j^d`~bvdpflhj
+017A84  sec 189+132  c10 h1 s 1  ADEDEFFG(:10(AFEDEDEG)|BC)
+01999C  sec 204+412  c11 h0 s 7  (:10ABCDCD|ABCDE)
+01AB26  sec 213+294  c11 h1 s 7  !EHGBABHGHEFB5(CD)E10CBABFCEH10CD
+01AB84  sec 213+388  c11 h1 s 7  v{08}
+                                  5ABEAFGFHCDC
+01ABD3  sec 213+467  c11 h1 s 7  5A15BABCDEFGH5A5BABGCDH
+01AC2A  sec 214+ 42  c11 h1 s 8  10AB15CDEFGH
+01DE74  sec 239+116  c13 h0 s 6  F{03}{0E}CCCAAABBAAACA
+01DEEB  sec 239+235  c13 h0 s 6  Z{03}{0C}BBCCACACCCA
+01DF16  sec 239+278  c13 h0 s 6  ABAAAABBCAACC
+01DF40  sec 239+320  c13 h0 s 6  CCCCAABBBBAACA
+01DF6B  sec 239+363  c13 h0 s 6  AACCCCBAAAACC
+01DF92  sec 239+402  c13 h0 s 6  <{03}{12}BAAAACCCACABBBBCA
+01F70B  sec 251+267  c13 h1 s 9  A2BCDB3C2DEB
+020B7C  sec 261+380  c14 h1 s 1  2{05}
+                                  ABCDEBEDCCAA
+020BB6  sec 261+438  c14 h1 s 1  ABCDECBBBBA2C1E
+02302B  sec 280+ 43  c15 h1 s 2  P{05}{19}AB(:4A|CDEDCDEDCDECDEDC)
+024BCC  sec 293+460  c16 h0 s 6  5ABCDCBA3B6A4B
+024C2F  sec 294+ 47  c16 h0 s 7  ({05}{0C}ABCDEDCDBAE
+04C900  sec 612+256  c34 h0 s 1  Through long, hard work, you
+                                  become a merchant captain.
+                                  Full of ambition, you cast
+                                  covetous eyes on the vast
+                                  wealth of the Spanish Main.
+                                  The final step is an audience
+                                  at court for royal approval.
+04CA00  sec 613+  0  c34 h0 s 2  #My loyal captain," says your
+                                  patron, #I can finance this
+                                  voyage.  However, I must be
+                                  assured you are the man for
+                                  the task. Do you know when
+                                  {01}arrives in
+                                  {02}?"
+04CB00  sec 613+256  c34 h0 s 2  Your vast knowledge encourages
+                                  your patron.  In a few months you
+                                  are running before the trade winds
+                                  with a fast, powerful warship
+                                  beneath your feet.  #Land ho!" cries
+                                  the lookout.  You have made
+                                  landfall in the West Indies!
+04CC00  sec 614+  0  c34 h0 s 3  Discouraged by the error, your
+                                  patrol&s support is minimal.
+                                  At sea your ignorance becomes
+                                  plain to the officers and crew.
+                                  They are less forgiving.  One
+                                  day you awake to the worst fear
+                                  of a ship&s captain, mutiny!
+04CD00  sec 614+256  c34 h0 s 3  Defeated, you and a few
+                                  supporters are put in a small,
+                                  leaky boat.  Taunts, jeers and
+                                  laughter ring out across the
+                                  water as you sail away, your
+                                  face flushed with shame.
+04CE00  sec 615+  0  c34 h0 s 4  You have gotten off to a
+                                  rather unpromising start
+                                  in your career. Perhaps
+                                  you should start over,
+                                  paying heed to your Silver
+                                  Train and Treasure Fleet
+                                  notes this time. Will you?
+                                   Start over.
+                                   Continue unpromising career.
+04CF00  sec 615+256  c34 h0 s 4  One night, playing cards in a
+                                  tavern, you overhear an old sea
+                                  captain.  #Mates, the Spanish
+                                  conquered Peru years ago. Some of
+                                  the treasure never reached Spain.
+                                  A fortune in Incan gold awaits a
+                                  bold man in the Caribbean!"
+04D000  sec 616+  0  c34 h0 s 5  Inspired by the tale, you seek
+                                  support for a voyage from
+                                  aristocratic friends.  #What do
+                                  you know of the West Indies?"
+                                  they demand.  #Do you know when
+                                  {01}arrives at
+                                  {02}?"
+04D100  sec 616+256  c34 h0 s 5  Your correct answer wins powerful
+                                  support.  Soon you have a royal
+                                  charter for a new colony in the
+                                  Indies.  But the land is poor, the
+                                  colonists are discouraged.  #Turn
+                                  back," they demand.  You must face
+                                  their leader, sword in hand!
+04D200  sec 617+  0  c34 h0 s 6  Victorious, you and your friends
+                                  put the malcontents ashore.  Now
+                                  it&s time to set course for
+                                  adventure, fame and fortune
+                                  along the fabled Spanish Main!
+04D300  sec 617+256  c34 h0 s 6  Dismayed by your ignorance, your
+                                  supporters withdraw.  Still the
+                                  lure of the West Indies calls.
+                                  Undaunted, you sign on as a
+                                  junior officer on a ship bound
+                                  for the Caribbean.
+04D400  sec 618+  0  c34 h0 s 7  You discover the captain is an
+                                  evil pirate! Finally, his torture
+                                  of innocent prisoners enrages you
+                                  beyond reason.  Sword in hand, you
+                                  bravely face him on the quarter-
+                                  deck while the crew looks on.
+04D500  sec 618+256  c34 h0 s 7  Years ago your family was poor and
+                                  starving.  Your future lay in the
+                                  New World, a land of opportunity
+                                  and hope. Entering the Caribbean
+                                  a hurricane wrecks your ship.
+                                  Clinging to a spar, you are
+                                  rescued by the Spanish.
+04D600  sec 619+  0  c34 h0 s 8  You are indentured to hard labor
+                                  on a sugar plantation.  One day
+                                  you chance upon some smugglers
+                                  in a far corner of the fields.
+                                  They casually ask, #When does
+                                  {01}arrive at
+                                  {02}?"
+04D700  sec 619+256  c34 h0 s 8  Impressed by your knowledge, the
+                                  smugglers elect you captain on the
+                                  spot.  That night you lead the
+                                  sturdy band in a sneak attack on a
+                                  small ship riding at anchor!
+04D800  sec 620+  0  c34 h0 s 9  The smugglers sneer at your
+                                  ignorance, but need a strong
+                                  back to haul cargoes ashore.
+                                  eager to escape debt slavery,
+                                  you join.  But alas, your
+                                  comrades have more surprises
+                                  in store for you!
+04D900  sec 620+256  c34 h0 s 9  You sail to a friendly port
+                                  nearby. A family friend introduces
+                                  you to the governor.  He provides
+                                  a #Letter of Marque" authorizing
+                                  attacks on enemy ships.  Now you
+                                  are ready to seek your fame and
+                                  fortune on the Spanish Main!
+04DA00  sec 621+  0  c34 h1 s 1  Young and poor, you seek your
+                                  fortune in the New World.  To
+                                  purchase passage, you indenture
+                                  yourself, binding you to work on
+                                  a sugar plantation for five
+                                  years as payment.  But on the
+                                  plantation your debts only grow.
+04DB00  sec 621+256  c34 h1 s 1  You decide to escape this life of
+                                  debt slavery.  You ask some local
+                                  seamen about joining the *Brethren
+                                  of the Coast.&  #Aye mate," they
+                                  reply, #but do you know when
+                                  {01}arrives at
+                                  {02}?"
+04DC00  sec 622+  0  c34 h1 s 2  The seamen are really buccaneers!
+                                  In need of knowledge, they invite
+                                  you to join their party.  But the
+                                  voyage is unprofitable.  The men
+                                  decide new leadership is required.
+                                  They nominate you to duel the
+                                  captain for command of the ship!
+04DD00  sec 622+256  c34 h1 s 2  You are happy living as an honest
+                                  seaman, but your uncle gambles
+                                  away all the family&s money.  To
+                                  help feed your starving mother,
+                                  you steal a piece of bread from
+                                  the back door of an aristocrat&s
+                                  mansion - and are caught!
+04DE00  sec 623+  0  c34 h1 s 3  After waiting months in a foul
+                                  prison, the judge hears your case.
+                                  #You common scum don&t take the
+                                  law seriously!" he snarls.
+                                  #Transportation to the colonies
+                                  for ten years hard labor will
+                                  teach you some honest work!"
+04DF00  sec 623+256  c34 h1 s 3  You and your sturdy band sail to
+                                  a friendly port.  There you arm
+                                  and provision the ship.  Your
+                                  charismatic personality brings
+                                  flocks of recruits from the
+                                  taverns, each seeking new wealth
+                                  on the Spanish Main!
+04E000  sec 624+  0  c34 h1 s 4  The governor of San Juan pockets
+                                  your gold and smiles. #It gives me
+                                  great pleasure to award you this
+                                  commision as Ensign in the Costa
+                                  Guarda." He laughs, #Now you can
+                                  legally repay those foreign devils
+                                  we&ve suffered for too long".
+04E100  sec 624+256  c34 h1 s 4  #Of course," the governor
+                                  continues, #you are obliged to
+                                  protect our shipping too.  But to
+                                  be sure you know the difference,
+                                  perhaps you will tell me when
+                                  {01}arrives at
+                                  {02}?"
+04E200  sec 625+  0  c34 h1 s 5  On your first voyage a small
+                                  convoy of enemy ships falls to
+                                  your squadron. One enemy cuts
+                                  grapples and starts away.  #Take
+                                  that ship," your captain yells,
+                                  #and she&s yours!"  Your party
+                                  jumps aboard just in time!
+04E300  sec 625+256  c34 h1 s 5  Victorious, you take the ship to a
+                                  friendly port, where you repair,
+                                  rearm and provision it. With your
+                                  promising reputation, finding a
+                                  crew at the local tavern is no
+                                  problem!  In just a few weeks your
+                                  sturdy band clamors to set sail.
+04E400  sec 626+  0  c34 h1 s 6  Your answer is wrong! Distrustful
+                                  of you, your commander assigns you
+                                  to the place of greatest danger in
+                                  the first battle.  You must lead
+                                  a leaky pinnace against a powerful
+                                  warship manned by trained soldiers!
+04E500  sec 626+256  c34 h1 s 6  Defeated and seriously wounded,
+                                  you are put ashore to recover.
+                                  From that day forth you are
+                                  called *unlucky&.  Credit for
+                                  ships and stores is unavailable,
+                                  and only the lowest, most
+                                  desperate seamen sign with you.
+04E600  sec 627+  0  c34 h1 s 7  Victorious
+                                  but...
+04E700  sec 627+256  c34 h1 s 7  As a protestant sea captain in
+                                  catholic France, you and your
+                                  family are imprisoned by order of
+                                  Cardinal Richelieu.  Finally, an
+                                  old friend of high station visits.
+                                  You plead with him, #Let me leave
+                                  France for the New World!"
+04E800  sec 628+  0  c34 h1 s 8  Years ago your family settled
+                                  in the New World.  Then a rich
+                                  grasping nobleman used a corrupt
+                                  judge to seize the family lands
+                                  and imprison you.  You escape
+                                  and begin a long search for
+                                  your lost family.
+04E900  sec 628+256  c34 h1 s 8  Finally, you encounter sailors in
+                                  a portside tavern, down to their
+                                  last few gold doubloons. #Mate,"
+                                  they call, #help us refill our
+                                  purses.  Come tell us when
+                                  {01}arrives at
+                                  {02}?"
+04EA00  sec 629+  0  c34 h1 s 9  Your skill as a merchant captain
+                                  is famous throughout Europe.  The
+                                  best traders employ you.  Finally,
+                                  an officer of the powerful West
+                                  Indies Company approaches
+                                  you with a proposition to
+                                  command a voyage to the Indies.
+04EB00  sec 629+256  c34 h1 s 9  A few months later your sturdy
+                                  ship and crew are in the West
+                                  Indies.  You encounter a Spanish
+                                  ship and hail them, only to find
+                                  yourself boarded!  #Foreign heretic
+                                  scum aren&t permitted here," snarls
+                                  their leader, drawing his sword.
+04EC00  sec 630+  0  c35 h0 s 1  Born into a family of sailors, you
+                                  too wish to seek your fortune at
+                                  sea.  The current war offers many
+                                  opportunities in the West Indies
+                                  for an enterprising young man.  The
+                                  tales of old, wealthy privateer
+                                  captains stir your blood.
+04ED00  sec 630+256  c35 h0 s 1  You decide to seek a life of
+                                  adventure.  In a seaside tavern
+                                  you meet a famous captain.  #I
+                                  need recent news," he says.
+                                  #Pray tell, when does
+                                  {01}arrive at
+                                  {02}?"
+04EE00  sec 631+  0  c35 h0 s 2  As a young man you fled your
+                                  family&s debt slavery on a sugar
+                                  plantation.  You live among the
+                                  buccaneers of the coast, learning
+                                  to shoot, to handle a sword, and
+                                  handle a ship.  Most importantly,
+                                  you learn bravery and leadership.
+04EF00  sec 631+256  c35 h0 s 2  You are born into a merchant
+                                  sailor family, inheriting a ship.
+                                  Alas, the new, restrictive trade
+                                  laws of England and France make
+                                  most voyages unprofitable.  Then
+                                  you hear that enforcement of these
+                                  regulations is lax in the Indies.
+04F000  sec 632+  0  c35 h0 s 3  On the eve of a great expedition,
+                                  the leader falls ill!  You claim
+                                  knowledge of the West Indies and
+                                  volunteer to take command of the
+                                  voyage.  #If you are so smart,"
+                                  a patron asks, #tell me when
+                                  {01}arrives at
+                                  {02}?"
+04F100  sec 632+256  c35 h0 s 3  You carefully consult
+                                  your notes and reply
+                                   #January"
+                                   #February"
+                                   #March"
+                                   #April"
+                                   #May"
+                                   #June"
+                                   #July"
+                                   #August"
+                                   #September"
+                                   #October"
+                                   #November"
+                                   #December"
+04F200  sec 633+  0  c35 h0 s 4  #To be more precise,
+                                  it will arrive...
+                                   Early in the month."
+                                   Late in the month."
+04F300  sec 633+256  c35 h0 s 4  After three days of
+                                  fruitless digging
+                                  the search is called
+                                  off.  There is no
+                                  treasure here.
+04FE00  sec 639+  0  c35 h1 s 1  #He was last seen
+                                  in the city of
+                                  {02}", the
+                                  governor adds.
+04FF00  sec 639+256  c35 h1 s 1  #I have information which
+                                  may be of value to you,"
+                                  {01} says.
+                                  #I will be quite happy to
+                                  enlighten you in exchange
+                                  for my freedom."  Do you:
+                                   Ask about Treasure Fleet
+                                   Ask about Silver Train
+                                   Hold him for ransom
+050000  sec 640+  0  c35 h1 s 2  As you sneak into town you
+                                  are recognized by one of
+                                  the governor&s guards.
+                                  #Halt, you cowardly
+                                  scum-pirate," he cries.
+050100  sec 640+256  c35 h1 s 2  Your former comrades take
+                                  pity on you and trade
+                                  you for a nobleman they
+                                  have captured.  They agree
+                                  to take you back as an
+                                  {01} captain.
+050200  sec 641+  0  c35 h1 s 3  In a dark corner of the
+                                  tavern a scruffy pirate
+                                  offers to sell you part
+                                  of an old treasure map
+                                  for {03}0 gold pieces.
+                                   Buy the map
+                                   No, thanks
+050300  sec 641+256  c35 h1 s 3  Over a delicious dinner
+                                  the governor offers you an
+                                  {01} Letter of Marque for
+                                  {03}0 pieces of gold.
+                                  Will you pay?
+                                   Yes.
+                                   No
+050400  sec 642+  0  c35 h1 s 4  #Though you have offended the
+                                  {01} crown, we may forgive
+                                  your piratical offenses for
+                                  {03}0 pieces of gold."
+                                  Will you pay?
+                                   Yes.
+                                   No
+050500  sec 642+256  c35 h1 s 4  The governor presents you
+                                  with an elaborately written
+                                  royal proclamation.  #In
+                                  recognition of your brave
+                                  and loyal service to the
+                                  {02} crown, I do gladly
+                                  confer upon you the title of
+                                  {01}!"
+050600  sec 643+  0  c35 h1 s 5   are quite
+                                  familiar with recent
+                                  comings and goings of
+                                  prominent persons of
+                                  {02}. Do you
+                                  wish to inquire about
+050700  sec 643+256  c35 h1 s 5  The crew swaggers off to
+                                  squander their hard-won
+                                  gold.  The local taverns
+                                  resound to the din of
+                                  drunken sea-chanteys!
+                                  Do you...
+                                   Plan another expedition.
+                                   Retire from privateering
+050800  sec 644+  0  c35 h1 s 6  Amid great anticipation
+                                  the plunder is counted
+                                  and divided.  Each crew
+                                  member&s share comes to
+                                  {03}0 gold pieces.  Most
+                                  of the crew feels quite
+                                  {01} with their portion.
+050901  sec 644+257  c35 h1 s 6  ) of
+                                  the party, you receive
+                                  {03} officer&s portions,
+                                  totalling
+050A00  sec 645+  0  c35 h1 s 7  #I have recently had
+                                  news of your long-lost
+                                  {02}," the governor
+                                  says.  #The Evil Spaniard
+                                  {01} knows your
+                                  {02}&s whereabouts."
+050B00  sec 645+256  c35 h1 s 7  #I shall also grant you
+                                  {03} acres of land in
+                                  recognition of your noble
+                                  deeds," the governor adds.
+050C00  sec 646+  0  c35 h1 s 8  The crew rushes off to
+                                  squander their hard-won
+                                  gold.  The local taverns
+                                  resound with the clamor
+                                  of drunken sailors!
+                                  Your adventure on the
+                                  Spanish Main is complete.
+050D00  sec 646+256  c35 h1 s 8  The governor introduces you
+                                  to his young daughter.  She
+                                  is presently being courted by
+                                  {01}, but she
+                                  seems interested in you!
+                                  Do you?
+                                   Make pleasant conversation
+                                   Propose marriage
+050E00  sec 647+  0  c35 h1 s 9  #Well! What cheek! HRMMMPH!
+                                  Just what kind of a lady
+                                  do you take me for?  You
+                                  are but a poor, unknown,
+                                  {02} captain and
+                                  I am a lady of beauty and
+                                  refinement" she exclaims.
+050F00  sec 647+256  c35 h1 s 9  #Oh! That&s so very nice
+                                  {01}," she replies.
+                                  #But my suitor is a wealthy
+                                  and very distinguished man.
+                                  Perhaps when you also have
+                                  distinguished yourself we
+                                  can speak of this again."
+051000  sec 648+  0  c36 h0 s 1  #You have captured my heart,
+                                  {01}.  Would that
+                                  I could be your bride.  My
+                                  suitor, however, is a very
+                                  jealous man.  He will likely
+                                  challenge you to a duel!"
+                                   Fight the duel
+                                   Retract your proposal
+051100  sec 648+256  c36 h0 s 1  Amid merriment and
+                                  celebration you and
+                                  your lovely bride
+                                  are married.
+051200  sec 649+  0  c36 h0 s 2  An accurate salvo of
+                                  cannon fire from the
+                                  fort drives you back
+                                  to the open sea.
+051300  sec 649+256  c36 h0 s 2  Your ship sails
+                                  out of range of
+                                  the enemy.  The
+                                  battle is over.
+051400  sec 650+  0  c36 h0 s 3  Using full sails and
+                                  skillful seamanship
+                                  the enemy vessel
+                                  pulls out of range.
+051500  sec 650+256  c36 h0 s 3  Your ship is holed
+                                  in a dozen places
+                                  and gradually sinks
+                                  beneath the waves.
+051600  sec 651+  0  c36 h0 s 4  The enemy ship catches
+                                  fire and is destroyed
+                                  as the flames reach
+                                  the gunpowder magazine.
+051700  sec 651+256  c36 h0 s 4  After a long chase
+                                  the sun sets, ending
+                                  the battle.
+051800  sec 652+  0  c36 h0 s 5  As you approach the enemy
+                                  ship, a white banner shoots
+                                  to the top of the mast.
+                                  #They&ve struck their colors
+                                  Captain!," the crew cheers.
+051900  sec 652+256  c36 h0 s 5  The Sailing Master warns
+                                  you, #The men be growin&
+                                  restless cap&n.  If ye
+                                  don&t find us plunder soon
+                                  me thinks they&ll mutiny!"
+051A00  sec 653+  0  c36 h0 s 6  Your ship is careened and
+                                  refitted.  Provisions are
+                                  collected and stowed.
+                                  News of your expedition
+                                  spreads among the islands.
+                                  Small groups of hardy men
+                                  return to join your band.
+051B00  sec 653+256  c36 h0 s 6  Your lieutenant confronts you
+                                  on the quarterdeck.  #Captain,
+                                  ye&re a skulker and a coward.
+                                  I am taking this ship to search
+                                  for plunder and Spanish gold!"
+                                  You draw your sword and attack
+                                  the mutinous lieutenant.
+051C00  sec 654+  0  c36 h0 s 7  With your last ship gone,
+                                  you are washed ashore on an
+                                  uncharted island.  The local
+                                  Indians feed you and help
+                                  you to regain your strength.
+                                  Many months pass..
+051D00  sec 654+256  c36 h0 s 7  One day a small ship arrives
+                                  at the island to resupply.
+                                  You recognize some of your
+                                  former crew members! They
+                                  agree to take you back as an
+                                  {01} captain.
+051E00  sec 655+  0  c36 h0 s 8  You have disgraced yourself
+                                  in personal combat!  Your
+                                  reputation is ruined!  It
+                                  will take many brave deeds
+                                  to cleanse this blot on
+                                  your honor.
+051F00  sec 655+256  c36 h0 s 8  Your men flee in panic as
+                                  the tide of battle turns
+                                  against them.  You bravely
+                                  fight on and are wounded.
+                                  You are imprisoned in
+                                  {02}.  Months pass
+                                  as you await your fate.
+052000  sec 656+  0  c36 h0 s 9  After three days of
+                                  fruitless digging
+                                  the search is called
+                                  off.  There is no
+                                  treasure here.
+052100  sec 656+256  c36 h0 s 9  You spot the Evil Spaniard
+                                  {01} sneaking out
+                                  a back entrance. He draws his
+                                  sword as you rush after him.
+052200  sec 657+  0  c36 h1 s 1  The two ships crash together
+                                  and boarding parties leap
+                                  over the rails.  In the swirl
+                                  and smoke of battle you spot
+                                  {01} approaching.
+052300  sec 657+256  c36 h1 s 1  With a jarring crash one
+                                  of your ships grinds
+                                  onto a shallow reef and
+                                  rapidly fills with water.
+052400  sec 658+  0  c36 h1 s 2  The crew is starving.
+                                  A surly group steals a
+                                  boat and deserts, taking
+                                  a portion of the plunder.
+052500  sec 658+256  c36 h1 s 2  The local governor flees
+                                  at the sight of your
+                                  victorious mob.  You may
+                                  install a new governor.
+                                  Shall he be...
+                                   Spanish,
+                                   English,
+                                   French,
+                                   or Dutch
+052600  sec 659+  0  c36 h1 s 3  As you flee the battle,
+                                  the undamaged enemy ship
+                                  overhauls a slow sailing
+                                  {01} from your fleet
+                                  and captures it.
+052700  sec 659+256  c36 h1 s 3  The town has had warning
+                                  of your ship&s approach.
+                                  {01} of their gold
+                                  has been hidden away.
+052800  sec 660+  0  c36 h1 s 4  You beach your ship
+                                  far from the fort.
+                                  Your men refuse to
+                                  march and return
+                                  to their ships.
+052900  sec 660+256  c36 h1 s 4  #Many years ago the Spanish
+                                  plundered the ancient Inca
+                                  capital. While transporting
+                                  the great riches to Spain,
+                                  a treasure galleon foundered
+                                  and sank.  By luck and craft
+                                  I acquired part of a map
+                                  to this incredible treasure."
+052A00  sec 661+  0  c36 h1 s 5  #You are a skilled and
+                                  able swordsman.  I will
+                                  tell you what I know.
+                                  {01} is held captive
+                                  on a remote plantation.
+                                  This map may help you
+                                  on your quest."
+052B00  sec 661+256  c36 h1 s 5  The governor&s daughter is
+                                  overwhelmed by your charm
+                                  and wit.  She agrees to
+                                  gather information for you
+                                  at the governor&s house.
+052C00  sec 662+  0  c36 h1 s 6  After dinner you visit your
+                                  {01}.  #I&ve made note
+                                  of the latest news and
+                                  gossip at the governor&s
+                                  house," she says.  #Look..
+052D00  sec 662+256  c36 h1 s 6  Your digging uncovers
+                                  a chest of solid oak!
+                                  Opening the box you find
+                                  {03}0 gleaming pieces
+                                  of gold and silver.
+052E01  sec 663+  1  c36 h1 s 7   is rescued!
+                                  After years of searching
+                                  you are at last reunited.
+                                  #I have a mysterious and
+                                  exciting tale to tell,"
+                                  {01} exclaims.
+052F00  sec 663+256  c36 h1 s 7  You have found the lost
+                                  Inca treasure!  Riches
+                                  beyond your wildest dreams
+                                  are laid before you!
+                                  100,000 gold pieces are
+                                  collected and carried
+                                  aboard your ship.
+053000  sec 664+  0  c36 h1 s 8  You have captured the
+                                  royal Spanish treasure
+                                  fleet!  A flood of gold
+                                  and jewels pours into
+                                  the hold of your ship.
+053100  sec 664+256  c36 h1 s 8  You have captured the
+                                  Silver Train bearing
+                                  a fortune in silver
+                                  from the mines of Peru!
+                                  The crew sings lustily
+                                  as they haul it aboard.
+053200  sec 665+  0  c36 h1 s 9  The once-proud town of
+                                  {02} is at your
+                                  mercy as the remainder
+                                  of the garrison flees.
+                                  Your crew begins to round
+                                  up gold and valuables.
+053301  sec 665+257  c36 h1 s 9  &s family
+                                  will pay a ransom of
+                                  {03}0 gold pieces for
+                                  his safe return, the
+                                  governor informs you.
+                                   Take the gold
+                                   Wait for a better offer
+053400  sec 666+  0  c37 h0 s 1  #So you have brought me
+                                  that despicable pirate,
+                                  {01}," the
+                                  governor observes.
+                                  #The king will be very
+                                  pleased at this news."
+053500  sec 666+256  c37 h0 s 1  Insert a Save disk into
+                                  Drive {01}: and select option
+                                   Return to game
+                                   Initialize game save disk
+                                   Save as game 1
+                                   Save as game 2
+                                   Save as game 3
+                                   Save as game 4
+053600  sec 667+  0  c37 h0 s 2  The months pass quickly
+                                  as you search for a way
+                                  out of your predicament.
+                                  Fortunately you are still
+                                  young and healthy.
+053700  sec 667+256  c37 h0 s 2  The passing months take
+                                  their toll on your spirits
+                                  and vitality.  There is
+                                  much yet to be done and
+                                  little time to waste.
+053800  sec 668+  0  c37 h0 s 3  The months pass slowly
+                                  with frequent periods of
+                                  discouragement and illness.
+                                  Perhaps it is time to quit
+                                  this life and settle down.
+053900  sec 668+256  c37 h0 s 3  Each month seems an eternity.
+                                  Advancing age and old battle
+                                  wounds combine to sap your
+                                  strength.  Perhaps you can
+                                  complete one more voyage.
+053A00  sec 669+  0  c37 h0 s 4  Your crew scatters to the
+                                  winds.  Advancing age and
+                                  old battle wounds combine
+                                  to sap your strength. Your
+                                  ship&s officers sign on
+                                  with a younger, more active
+                                  captain. You reluctantly
+                                  decide it is time to retire.
+053B00  sec 669+256  c37 h0 s 4  Your men scale the walls of
+                                  the fort. As the battle
+                                  rages, the fort&s commander
+                                  attacks you with his sword.
+053C00  sec 670+  0  c37 h0 s 5  Your men are scattered and
+                                  exhausted.  The attack on
+                                  {02} has failed.
+053D00  sec 670+256  c37 h0 s 5  The Sailing Master warns
+                                  you, #We&ve been sailin&
+                                  for many a month, cap&n.
+                                  The men are anxious to be
+                                  dividin& up the plunder."
+053E00  sec 671+  0  c37 h0 s 6  #I am disappointed that
+                                  you have failed to complete
+                                  the mission I gave to you."
+053F00  sec 671+256  c37 h0 s 6  #I have an urgent mission
+                                  for you," the Governor says.
+                                  Do you ...
+                                   Accept the mission.
+                                   Refuse the mission.
+054000  sec 672+  0  c37 h0 s 7  #You must deliver this
+                                  letter to my cousin who
+                                  lives in the city of
+                                  {02}. Please hurry."
+054100  sec 672+256  c37 h0 s 7  #You must deliver this
+                                  secret document to my
+                                  half-brother who is
+                                  acting as a spy for our
+                                  noble King in the city of
+                                  {02}.  His future
+                                  depends upon your haste."
+054200  sec 673+  0  c37 h0 s 8  #The pirate *{01}&
+                                  is again roaming the
+                                  seas off the city of
+                                  {02}.  You must
+                                  capture him and his
+                                  cut-throat band."
+054300  sec 673+256  c37 h0 s 8  #My son is held captive
+                                  by our King&s enemies
+                                  in the city of
+                                  {02}.  I charge
+                                  you to capture the town
+                                  and free my son."
+054400  sec 674+  0  c37 h0 s 9  The Governor&s cousin accepts
+                                  the letter you have brought.
+                                  #The Governor will surely
+                                  reward you for this service,"
+                                  he adds with a smile.
+054500  sec 674+256  c37 h0 s 9  The Governor&s half-brother
+                                  quietly accepts the secret
+                                  documents you have brought.
+                                  #The King will be greatly
+                                  pleased by your efforts,"
+                                  he whispers.
+054600  sec 675+  0  c37 h1 s 1  You have captured the
+                                  evil pirate *{01}&.
+                                  The Governor will be
+                                  greatly pleased.
+054700  sec 675+256  c37 h1 s 1  The Governor&s son is freed
+                                  from his dark prison cell.
+                                  #My father will reward you
+                                  handsomely for this noble
+                                  deed." he cries.
+054800  sec 676+  0  c37 h1 s 2  The tavernkeeper listens
+                                  with interest as you describe
+                                  
+
+pirates_2.img: 158 strings
+
+total: 634 strings
