@@ -1393,6 +1393,179 @@ both images returns 728 candidates, of which 94 are such false positives.
 
 ---
 
+## Sailing model
+
+Wind, points of sail and ship momentum. All addresses are `DS = 117B`.
+
+### State
+
+| item | address | notes |
+|---|---|---|
+| wind direction | `[0x3ff3]` = `0x157A3` | 0-255; only the high nybble is used |
+| ship heading | `[0x3fe9]` = `0x15799` | 0-255; high nybble selects the sprite |
+| ship speed | `[0x4009]` = `0x157B9` | |
+| ship world X | `[0x3fe5]` = `0x15795` | word |
+| ship world Y | `[0x3fe7]` = `0x15797` | word |
+| ship class | `[0x3fef]` = `0x1579F` | 0-7, indexes the polar table |
+| sail state | `[0x4075]` = `0x15825` | 0 = full sail, non-zero = battle sails |
+| ordered heading | `[0x3b4d]` = `0x152FD` | target the heading eases toward |
+| turn counter | `[0x400b]` = `0x157BB` | increments every ~31,500 instructions |
+
+### Speed from the point of sail (`0C88C`-`0C8BF`)
+
+```
+0C88C  mov ax, [0x3fe9]        ; heading
+0C88F  add ax, 8               ; round to nearest sector
+0C892  sub ax, [0x3ff3]        ; relative to the wind
+0C896  mov cl, 4
+0C898  shr ax, cl
+0C89A  and ax, 0x0f            ; -> point of sail, 0..15
+0C89D  add ax, [0x4081]        ; + table base
+0C8A1  mov bx, [0x3fef]        ; ship class
+0C8A5  mov cl, 4
+0C8A7  shl bx, cl              ; class * 16
+0C8A9  add bx, ax
+0C8AB  mov al, [bx]            ; polar entry (signed)
+0C8AD  cwde
+0C8AE  mov bx, 5
+0C8B1  sub bx, [0x4075]        ; sail state
+0C8B5  shr bx, 1               ; full sail -> +2
+0C8B7  add ax, bx
+0C8B9  mov bx, ax
+0C8BB  shl ax, 1
+0C8BD  add ax, bx              ; target speed = value * 3
+```
+
+`[0x4081]` holds the table base, observed `0x568C`.
+
+### Polar tables (`DS:568C`)
+
+Sixteen signed bytes per ship class, indexed by point of sail. Index 0 is
+running before the wind, index 8 is head to wind; the table is symmetric
+about that axis.
+
+| class | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 4 | 5 | 6 | 7 | 7 | 6 | 4 | 3 | 3 | 3 | 4 | 6 | 7 | 7 | 6 | 5 |
+| 1 | 5 | 6 | 7 | 7 | 6 | 5 | 4 | 2 | 2 | 2 | 4 | 5 | 6 | 7 | 7 | 6 |
+| 2 | 4 | 5 | 5 | 6 | 5 | 4 | 3 | 2 | 1 | 2 | 3 | 4 | 5 | 6 | 5 | 5 |
+| 3 | 5 | 6 | 5 | 4 | 3 | 2 | 1 | 0 | -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| 4 | 4 | 5 | 6 | 4 | 3 | 2 | 1 | 0 | -1 | 0 | 1 | 2 | 3 | 4 | 6 | 5 |
+| 5 | 5 | 6 | 6 | 5 | 3 | 2 | 1 | 0 | -1 | 0 | 1 | 2 | 3 | 5 | 6 | 6 |
+| 6 | 4 | 5 | 5 | 4 | 3 | 2 | 1 | 0 | -1 | 0 | 1 | 2 | 3 | 4 | 5 | 5 |
+| 7 | 4 | 4 | 5 | 3 | 3 | 2 | 1 | 0 | -1 | 0 | 1 | 2 | 3 | 3 | 5 | 4 |
+
+Classes 0-2 hold positive values at every point of sail, including head to
+wind, and peak at index 3-4. Classes 3-7 are zero at index 7 and 9 and `-1`
+at index 8, so a ship of those classes pointed into the wind is moved
+backwards. Every row is symmetric about index 8.
+
+### Momentum and integration (`0C8F9`-`0C92B`)
+
+Heading and speed do not jump to their targets. Each is stepped by a fixed
+increment toward the target, `0A9BB` returning the sign of the difference:
+
+```
+0C8F9  sar word ptr [0x3b4d], 1      ; ordered heading
+0C8FD  mov ax, [0x3b4d]
+0C900  sub ax, [0x4009]              ; minus current speed
+0C904  call 0A9BB                    ; -> -1, 0 or +1
+0C907  shl ax, 1                     ; step of 2
+0C909  add [0x4009], ax
+```
+
+Heading uses the same pattern at `0C8E9`-`0C8F5` with `shl ax, 4`, a step of
+16 -- one sixteenth of the compass per tick.
+
+Position is then integrated through the sine table:
+
+```
+0C90D  mov cx, [0x4009]              ; speed
+0C911  mov ax, [0x3fe9]
+0C914  and ax, 0xf0                  ; heading, high nybble only
+0C917  call 0AD8A                    ; sin
+0C91A  add [0x3fe5], ax              ; X
+0C91E  mov cx, [0x4009]
+0C922  mov ax, [0x3fe9]
+0C925  and ax, 0xf0
+0C928  call 0ADA5                    ; cos
+0C92B  sub [0x3fe7], ax              ; Y
+```
+
+### Trigonometry (`0AD8A`)
+
+```
+0AD8A  xor ah, ah
+0AD8C  cmp ax, 0x80
+0AD8F  jl  0AD96
+0AD91  neg cx                        ; second half -> negate
+0AD93  sub ax, 0x80
+0AD96  mov bx, ax
+0AD98  mov al, [bx - 0x4070]         ; table at DS:BF90
+0AD9C  xor ah, ah
+0AD9E  imul cx                       ; * magnitude
+0ADA0  mov al, ah                    ; >> 8
+0ADA2  mov ah, dl
+```
+
+The table at `DS:BF90` = `0x1D740` holds 128 bytes. Its values equal
+`round(255 * sin(pi * k / 128))` for all 128 entries with zero error; the
+maximum, 255, is at index 62. `0ADA5` is cosine, implemented as
+`0AD8A(angle + 0x40)`.
+
+### Wind shift (`0CC6F`-`0CC98`)
+
+The wind is repointed when the low six bits of the turn counter are zero,
+so once every 64 counter increments:
+
+```
+0CC6F  mov ax, [0x400b]
+0CC72  and ax, 0x3f
+0CC75  jne 0CC9B                     ; not this tick
+0CC77  mov bx, 7
+0CC7A  call 0AA57                    ; rand 0..6
+0CC7D  add ax, 9
+0CC80  mov bx, [0x3ff3]              ; current wind
+0CC84  mov cl, 4
+0CC86  shr bx, cl
+0CC88  sub ax, bx
+0CC8A  inc ax
+0CC8B  sar ax, 1
+0CC8D  mov cl, 4
+0CC8F  shl ax, cl
+0CC91  add ax, [0x3ff3]
+0CC95  and ax, 0xff
+0CC98  mov [0x3ff3], ax
+```
+
+`0AA57(bx)` is `rand() * bx >> 8`, uniform over `0..bx-1`. The new direction
+is the current one plus `((rand(7) + 9 - (wind >> 4) + 1) >> 1) << 4`, so the
+wind moves in whole sixteenths of the compass and is pulled toward a
+prevailing quarter rather than walking freely.
+
+Observed: wind set to 192 on entering the map (`0D15C`, `0AB69`), then
+shifted by `0CC98` to 208 in the CGA trace and to 176 in the EGA trace.
+
+### Clouds
+
+Four cloud entities, each drawn as three sprites offset `(+30, +20)` and
+`(-15, +20)` from the first (`0A6E4`-`0A706`). Sprite ID is 0x19 when the
+cloud's type byte at `[bx + 0x4097]` is 5, otherwise 0x1C. Position comes
+from parallel arrays indexed by cloud number: X low at `[bx + 0x409f]`, X
+high at `[bx + 0x40a7]`, Y at `[bx + 0x40af]`, with `-0x18` and `-0x32`
+applied as the draw offset.
+
+Clouds are moved by `0CFBD`-`0D007` and respawned at X `0x150` when they
+leave the window.
+
+### Timing
+
+`[0x400b]` increments every ~31,500 instructions, which is ~79 ms at the
+397,522 instructions/second measured for this trace. A wind shift is
+therefore possible about every 5 seconds of play.
+
+---
+
 ## Audio
 
 PC speaker, bit-banged. Three phase accumulators, two carrying pitch and one
