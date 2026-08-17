@@ -1,0 +1,81 @@
+<style>
+  body{margin:0;background:#14181c;color:#dfe6ee;
+       font:14px/1.5 ui-sans-serif,system-ui,sans-serif}
+  header{padding:14px 18px;border-bottom:1px solid #2a3038}
+  h1{margin:0 0 4px;font-size:16px;letter-spacing:.02em}
+  p.sub{margin:0;color:#8b97a6;font-size:13px}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .cell{position:relative}
+  .cell canvas{width:100%;height:auto;display:block}
+  .tag{position:absolute;left:10px;top:10px;padding:3px 10px;
+       background:rgba(8,12,16,.72);border-radius:2px;
+       font:600 13px ui-monospace,Consolas,monospace;letter-spacing:.08em}
+  .tag b{color:#7fd7ff}
+  footer{padding:10px 18px;color:#6d7987;font-size:12px;
+         border-top:1px solid #2a3038}
+</style>
+
+<header>
+  <h1>Atmosphere — A or B</h1>
+  <p class="sub">Both panels use the same land and water. B adds the air
+     between the camera and the ground.</p>
+</header>
+
+<div class="pair">
+  <div class="cell"><canvas id="a" width="640" height="640"></canvas>
+    <div class="tag"><b>A</b></div></div>
+  <div class="cell"><canvas id="b" width="640" height="640"></canvas>
+    <div class="tag"><b>B</b></div></div>
+</div>
+
+<footer>
+  This round — B: aerial perspective. Haze with depth, sun scattering,
+  and light bounced off the sea.
+</footer>
+
+<script src="baseline_A.js"></script>
+<script src="variant_B.js"></script>
+<script>
+function render(id, waterFn) {
+  const cv = document.getElementById(id);
+  const ctx = cv.getContext('2d');
+  const im = ctx.createImageData(N, N);
+  const D = im.data;
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const o = (j * N + i) * 4;
+      const c = waterFn(i, j);
+      D[o]     = Math.max(0, Math.min(255, c[0]));
+      D[o + 1] = Math.max(0, Math.min(255, c[1]));
+      D[o + 2] = Math.max(0, Math.min(255, c[2]));
+      D[o + 3] = 255;
+    }
+  ctx.putImageData(im, 0, 0);
+}
+// A dead page looks like an unchanged one, so fail loudly instead of
+// silently rendering nothing: a missing function here has already cost
+// one wasted A/B round.
+(function () {
+  const missing = [];
+  if (typeof scene  !== 'function') missing.push('scene (baseline_A.js)');
+  if (typeof sceneB !== 'function') missing.push('sceneB (variant_B.js)');
+  if (missing.length) {
+    document.body.insertAdjacentHTML('afterbegin',
+      '<div style="background:#7a1d1d;color:#fff;padding:12px 18px;' +
+      'font:600 14px ui-monospace,monospace">NOT RENDERED -- missing: ' +
+      missing.join(', ') + '</div>');
+    throw new Error('missing: ' + missing.join(', '));
+  }
+  render('a', scene);
+  render('b', sceneB);
+  // and prove both canvases actually received pixels
+  for (const id of ['a', 'b']) {
+    const cv = document.getElementById(id);
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let nonblack = 0;
+    for (let k = 0; k < d.length; k += 4)
+      if (d[k] | d[k + 1] | d[k + 2]) nonblack++;
+    console.log(id.toUpperCase(), 'painted', nonblack, 'of', d.length / 4, 'px');
+  }
+})();
+</script>
