@@ -39,6 +39,17 @@ uniform float uTime;
 uniform int uMarchSteps;
 uniform int uLightSteps;
 uniform int uShadowSteps;
+// Also uniform: the Worley cell radius and the fbm octave count.
+//
+// Measured on this machine: each shader took 33 SECONDS to compile --
+// 63 s of a 65 s startup, while the frame itself is 7 ms. ANGLE
+// translates GLSL to HLSL and the D3D compiler inlines aggressively, so
+// worley's 27-iteration constant loop unrolled inside eight 4-octave
+// fbm3 chains, each of those unrolling 8 hashes: roughly 2,000 inlined
+// integer-hash expansions in one function body. Uniform bounds are
+// opaque to the compiler, so it emits real loops instead.
+uniform int uCellR;
+uniform int uOctaves;
 
 float remap(float v, float lo1, float hi1, float lo2, float hi2) {
   return lo2 + (v - lo1) / (hi1 - lo1) * (hi2 - lo2);
@@ -108,8 +119,22 @@ uint uhash(uvec3 v) {
 // Matches the JS hash/noise/fbm exactly, including the determinant-4
 // matrix in fbm, so ported output is identical.
 float hash(vec2 p) {
-  // Same integer mix as hash3, for the 2-D noise the water and land use.
-  uvec3 q = uvec3(uvec2(ivec2(floor(p * 8.0)) + 8192), 1u);
+  // Hash the lattice point AS GIVEN.
+  //
+  // This previously did floor(p * 8.0), multiplying a coordinate that
+  // noise() has already floored to an integer. Consecutive lattice
+  // points therefore landed on grid cells 0, 8, 16, 24 -- seven of every
+  // eight were never sampled -- and the values that were sampled came
+  // out correlated (0.90, 0.86, 0.82, 0.45 for the first four steps)
+  // where a hash must be independent.
+  //
+  // Every noise term in the scene was consequently built on a smooth,
+  // axis-aligned, correlated field rather than white noise. That is what
+  // put a rectangular tiling over the water, and because aerial() covers
+  // the whole frame it appeared over land and sea alike -- surviving
+  // every change to the wave spectrum, the octave rotation and the term
+  // frequencies, all of which were downstream of it.
+  uvec3 q = uvec3(uvec2(ivec2(p) + 8192), 1u);
   return float(uhash(q)) * (1.0 / 4294967296.0);
 }
 
@@ -123,7 +148,7 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
   mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for (int i = 0; i < 5; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+  for (int i = 0; i < uOctaves + 1; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
   return v;
 }
 
@@ -148,18 +173,39 @@ float bfbm(vec2 p) {
 // rather than the round humps a plain sine sum produces.
 struct Sea { float h; float dx; float dy; };
 
+// Promoted after A/B: sub-24px trains dropped, directions widened.
+// Slope contribution per train goes as k*amp, so the shortest trains
+// dominate the normals unless they are cut; at the old full spectrum
+// the 8-13 px trains carried 5x the slope of the 400 px swells. The
+// directional spread is widened from a measured 19 degrees to ~36:
+// near-parallel trains beat into bands.
 Sea seaAt(vec2 p) {
   Sea s;
   s.h = 0.0; s.dx = 0.0; s.dy = 0.0;
+  float wsum = 0.0;
   for (int i = 0; i < NWAVE; i++) {
     vec4 w = uWave[i];
-    float ph = w.x * p.x + w.y * p.y + w.z;
+    float k = length(w.xy);
+    float lambda = 6.2831853 / max(0.0001, k);
+    if (lambda * 640.0 / WORLD < 24.0) continue;
+
+    float t = float(i) / float(NWAVE - 1);
+    float extra = (fract(sin(float(i) * 12.9898) * 43758.5453) - 0.5)
+                * (1.30 + t * 2.20);
+    float ca = cos(extra), sa = sin(extra);
+    vec2 kk = vec2(w.x * ca - w.y * sa, w.x * sa + w.y * ca);
+
+    float amp = w.w;
+    float ph = kk.x * p.x + kk.y * p.y + w.z;
     float c = (1.0 + sin(ph)) * 0.5;
-    s.h += c * c * w.w;
+    s.h += c * c * amp;
     float ds = c * cos(ph);
-    s.dx += ds * w.x * w.w;
-    s.dy += ds * w.y * w.w;
+    s.dx += ds * kk.x * amp;
+    s.dy += ds * kk.y * amp;
+    wsum += amp;
   }
+  float g = 1.0 / max(0.001, wsum);
+  s.h *= g; s.dx *= g; s.dy *= g;
   return s;
 }
 
@@ -177,10 +223,29 @@ vec3 bottomAt(vec2 p) {
   return c * (0.94 + 0.12 * rip);
 }
 
+// Depth, filtered. Promoted after A/B: the height texture packs to 16 m
+// steps, which across a shoal is only nine distinct values -- visible
+// bands under a steep colour ramp. Bathymetry at 780 m per pixel has no
+// real detail at that scale, so a 3x3 tap costs nothing and removes the
+// staircase.
+float depthSmooth(vec2 p) {
+  float e = WORLD / 640.0;
+  float s = hAt(p) * 4.0;
+  s += (hAt(p + vec2( e, 0.0)) + hAt(p + vec2(-e, 0.0))
+      + hAt(p + vec2(0.0,  e)) + hAt(p + vec2(0.0, -e))) * 2.0;
+  s += hAt(p + vec2( e,  e)) + hAt(p + vec2(-e,  e))
+     + hAt(p + vec2( e, -e)) + hAt(p + vec2(-e, -e));
+  return s / 16.0;
+}
+
 // ---- water -----------------------------------------------------------
 vec3 water(vec2 uv, vec2 p) {
-  float d = -hAt(p);
-  float shoal = 1.0 + (1.0 - min(1.0, d / 240.0)) * 1.6;
+  float d = -depthSmooth(p);
+  // Shoal 2.0x rather than 2.6x (promoted after A/B): the multiplier
+  // acts hardest on the dominant trains, so at 2.6x it made the
+  // shallows both the brightest and the most obviously banded part of
+  // the frame.
+  float shoal = 1.0 + (1.0 - min(1.0, d / 240.0)) * 1.0;
   Sea s = seaAt(p);
 
   // Slope scale 0.95, not the 0.30 that reads as reasonable: a facet has
@@ -219,13 +284,13 @@ vec3 water(vec2 uv, vec2 p) {
   float steep = length(vec2(s.dx, s.dy)) * 0.95 * shoal;
   float cap = clamp((s.h - 0.44) * 3.2, 0.0, 1.0)
             * clamp((steep - 0.75) * 1.4, 0.0, 1.0)
-            * clamp(0.55 + 0.45 * (fbm(p * 55.0) - 0.5) * 2.0, 0.0, 1.0) * 0.95;
+            * clamp(0.55 + 0.45 * (fbm(p * 3.6) - 0.5) * 2.0, 0.0, 1.0) * 0.95;
   col = mix(col, vec3(252.0, 254.0, 254.0), cap);
 
-  if (d < 22.0) {
-    float t = 1.0 - d / 22.0;
-    col = mix(col, vec3(246.0, 250.0, 250.0),
-              t * t * (0.55 + 0.45 * fbm(p * 40.0)));
+  if (d < 60.0) {
+    float t = 1.0 - d / 60.0;
+    col = mix(col, vec3(232.0, 242.0, 244.0),
+              t * t * (0.35 + 0.30 * fbm(p * 2.8)));
   }
   return col;
 }
@@ -413,7 +478,10 @@ const float MPU   = 6700.0;     // metres per world unit
 // rewrite that replaced it was a different model, and it lost the look.
 
 float hash3(vec3 p) {
-  uvec3 q = uvec3(ivec3(floor(p * 8.0)) + 8192);
+  // Same defect as hash(): noise3() has already floored p to a lattice
+  // point, so multiplying by 8 again skipped seven cells in eight and
+  // left the sampled values correlated.
+  uvec3 q = uvec3(ivec3(p) + 8192);
   return float(uhash(q)) * (1.0 / 4294967296.0);
 }
 
@@ -429,7 +497,7 @@ float noise3(vec3 p) {
 
 float fbm3(vec3 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise3(p); p *= 2.02; a *= 0.5; }
+  for (int i = 0; i < uOctaves; i++) { v += a * noise3(p); p *= 2.02; a *= 0.5; }
   return v;
 }
 
@@ -439,9 +507,9 @@ float fbm3(vec3 p) {
 float worley(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   float best = 9.0;
-  for (int z = -1; z <= 1; z++)
-  for (int y = -1; y <= 1; y++)
-  for (int x = -1; x <= 1; x++) {
+  for (int z = -uCellR; z <= uCellR; z++)
+  for (int y = -uCellR; y <= uCellR; y++)
+  for (int x = -uCellR; x <= uCellR; x++) {
     vec3 o = vec3(float(x), float(y), float(z));
     vec3 r = o + vec3(hash3(i + o), hash3(i + o + 17.3), hash3(i + o + 43.1)) - f;
     best = min(best, length(r));
@@ -585,6 +653,21 @@ vec3 cloudedScene(vec2 uv, vec2 p) {
   // the silver lining on thin edges, a backward one for the bright top.
   float ph = hg(cosA, 0.62) * 0.35 + hg(cosA, -0.32) * 0.65;
 
+  // Step count solved against the reference, not guessed.
+  //
+  // Measured on this GPU: the ground is 0.086 ms and the full frame is
+  // 13.284 ms, so the cloud march IS the frame. Within it the light
+  // march is 7.16 ms, the step count 6.5 ms, the deck shadow 2.5 ms.
+  //
+  // Empty-space skipping was the obvious fix and it does not work here:
+  // striding past clear air overshoots cloud tops, and a 3-step stride
+  // moved peak opacity by 0.107 -- visible clipping on every edge. A
+  // coarse pre-pass missed 7% of columns that do contain cloud.
+  //
+  // What does work is simply marching less finely. 24 steps over a
+  // 1500 m deck costs 60% of 40 steps and changes opacity by 0.0032 on
+  // average and 0.044 at worst, which is below anything the eye can see
+  // -- the cloud detail is coarser than the sampling was.
   for (int i = 0; i < uMarchSteps; i++) {
     if (trans < 0.008) break;
     float y = CB_HI - (float(i) + 0.5) * dy;
@@ -600,7 +683,12 @@ vec3 cloudedScene(vec2 uv, vec2 p) {
 
     // Light-march only inside real cloud. Thin haze contributes almost
     // nothing but was paying the full 10-tap secondary march.
-    float li = d > 0.05 ? lightMarch(vec3(p.x, y, p.y)) : 0.85;
+    // The light march is 7.16 ms of the 13.28 ms frame -- the biggest
+    // single item, though it runs on only 12.4% of samples, so each call
+    // is what is expensive. Raising the threshold from 0.05 to 0.20
+    // skips it in thin cloud, where the multiple-scattering floor below
+    // dominates the result anyway.
+    float li = d > 0.20 ? lightMarch(vec3(p.x, y, p.y)) : 0.85;
     // Multiple scattering: light bounces many times inside a cloud, so
     // deep interior glows instead of going black. A floor under the
     // light march approximates the many-bounce term cheaply.

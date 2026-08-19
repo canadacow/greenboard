@@ -112,6 +112,14 @@ for (const [n, src] of [['A', a], ['B', b]]) {
   }
 }
 
+
+// 8. A fragment shader may declare exactly one output. A second out
+//    is a compile error the other checks do not catch.
+for (const [n, src] of [['A', a], ['B', b]]) {
+  const outs = (strip(src).match(/^out\s+\w+\s+\w+\s*;/gm) || []).length;
+  if (outs > 1) bad.push(n + ' declares ' + outs + ' fragment outputs (only one allowed)');
+}
+
 if (bad.length) {
   console.log('BUILD FAILED');
   for (const e of [...new Set(bad)]) console.log('  ' + e);

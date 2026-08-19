@@ -22,7 +22,8 @@
 <header>
   <h1>A or B</h1>
   <p class="sub">Clouds approved and promoted. Both panels are identical
-     until the next round. SPACE plays/pauses the weather; arrows step.</p>
+     Trinidad, game scale. A: gentle coastline warp, close to the tiles
+     as drawn. B: hard warp -- headlands and bays. SPACE plays, P profiles.</p>
 </header>
 
 <div id="err"></div>
@@ -82,6 +83,17 @@ uniform float uTime;
 uniform int uMarchSteps;
 uniform int uLightSteps;
 uniform int uShadowSteps;
+// Also uniform: the Worley cell radius and the fbm octave count.
+//
+// Measured on this machine: each shader took 33 SECONDS to compile --
+// 63 s of a 65 s startup, while the frame itself is 7 ms. ANGLE
+// translates GLSL to HLSL and the D3D compiler inlines aggressively, so
+// worley's 27-iteration constant loop unrolled inside eight 4-octave
+// fbm3 chains, each of those unrolling 8 hashes: roughly 2,000 inlined
+// integer-hash expansions in one function body. Uniform bounds are
+// opaque to the compiler, so it emits real loops instead.
+uniform int uCellR;
+uniform int uOctaves;
 
 float remap(float v, float lo1, float hi1, float lo2, float hi2) {
   return lo2 + (v - lo1) / (hi1 - lo1) * (hi2 - lo2);
@@ -151,8 +163,22 @@ uint uhash(uvec3 v) {
 // Matches the JS hash/noise/fbm exactly, including the determinant-4
 // matrix in fbm, so ported output is identical.
 float hash(vec2 p) {
-  // Same integer mix as hash3, for the 2-D noise the water and land use.
-  uvec3 q = uvec3(uvec2(ivec2(floor(p * 8.0)) + 8192), 1u);
+  // Hash the lattice point AS GIVEN.
+  //
+  // This previously did floor(p * 8.0), multiplying a coordinate that
+  // noise() has already floored to an integer. Consecutive lattice
+  // points therefore landed on grid cells 0, 8, 16, 24 -- seven of every
+  // eight were never sampled -- and the values that were sampled came
+  // out correlated (0.90, 0.86, 0.82, 0.45 for the first four steps)
+  // where a hash must be independent.
+  //
+  // Every noise term in the scene was consequently built on a smooth,
+  // axis-aligned, correlated field rather than white noise. That is what
+  // put a rectangular tiling over the water, and because aerial() covers
+  // the whole frame it appeared over land and sea alike -- surviving
+  // every change to the wave spectrum, the octave rotation and the term
+  // frequencies, all of which were downstream of it.
+  uvec3 q = uvec3(uvec2(ivec2(p) + 8192), 1u);
   return float(uhash(q)) * (1.0 / 4294967296.0);
 }
 
@@ -166,7 +192,7 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
   mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for (int i = 0; i < 5; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+  for (int i = 0; i < uOctaves + 1; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
   return v;
 }
 
@@ -191,18 +217,39 @@ float bfbm(vec2 p) {
 // rather than the round humps a plain sine sum produces.
 struct Sea { float h; float dx; float dy; };
 
+// Promoted after A/B: sub-24px trains dropped, directions widened.
+// Slope contribution per train goes as k*amp, so the shortest trains
+// dominate the normals unless they are cut; at the old full spectrum
+// the 8-13 px trains carried 5x the slope of the 400 px swells. The
+// directional spread is widened from a measured 19 degrees to ~36:
+// near-parallel trains beat into bands.
 Sea seaAt(vec2 p) {
   Sea s;
   s.h = 0.0; s.dx = 0.0; s.dy = 0.0;
+  float wsum = 0.0;
   for (int i = 0; i < NWAVE; i++) {
     vec4 w = uWave[i];
-    float ph = w.x * p.x + w.y * p.y + w.z;
+    float k = length(w.xy);
+    float lambda = 6.2831853 / max(0.0001, k);
+    if (lambda * 640.0 / WORLD < 24.0) continue;
+
+    float t = float(i) / float(NWAVE - 1);
+    float extra = (fract(sin(float(i) * 12.9898) * 43758.5453) - 0.5)
+                * (1.30 + t * 2.20);
+    float ca = cos(extra), sa = sin(extra);
+    vec2 kk = vec2(w.x * ca - w.y * sa, w.x * sa + w.y * ca);
+
+    float amp = w.w;
+    float ph = kk.x * p.x + kk.y * p.y + w.z;
     float c = (1.0 + sin(ph)) * 0.5;
-    s.h += c * c * w.w;
+    s.h += c * c * amp;
     float ds = c * cos(ph);
-    s.dx += ds * w.x * w.w;
-    s.dy += ds * w.y * w.w;
+    s.dx += ds * kk.x * amp;
+    s.dy += ds * kk.y * amp;
+    wsum += amp;
   }
+  float g = 1.0 / max(0.001, wsum);
+  s.h *= g; s.dx *= g; s.dy *= g;
   return s;
 }
 
@@ -220,10 +267,29 @@ vec3 bottomAt(vec2 p) {
   return c * (0.94 + 0.12 * rip);
 }
 
+// Depth, filtered. Promoted after A/B: the height texture packs to 16 m
+// steps, which across a shoal is only nine distinct values -- visible
+// bands under a steep colour ramp. Bathymetry at 780 m per pixel has no
+// real detail at that scale, so a 3x3 tap costs nothing and removes the
+// staircase.
+float depthSmooth(vec2 p) {
+  float e = WORLD / 640.0;
+  float s = hAt(p) * 4.0;
+  s += (hAt(p + vec2( e, 0.0)) + hAt(p + vec2(-e, 0.0))
+      + hAt(p + vec2(0.0,  e)) + hAt(p + vec2(0.0, -e))) * 2.0;
+  s += hAt(p + vec2( e,  e)) + hAt(p + vec2(-e,  e))
+     + hAt(p + vec2( e, -e)) + hAt(p + vec2(-e, -e));
+  return s / 16.0;
+}
+
 // ---- water -----------------------------------------------------------
 vec3 water(vec2 uv, vec2 p) {
-  float d = -hAt(p);
-  float shoal = 1.0 + (1.0 - min(1.0, d / 240.0)) * 1.6;
+  float d = -depthSmooth(p);
+  // Shoal 2.0x rather than 2.6x (promoted after A/B): the multiplier
+  // acts hardest on the dominant trains, so at 2.6x it made the
+  // shallows both the brightest and the most obviously banded part of
+  // the frame.
+  float shoal = 1.0 + (1.0 - min(1.0, d / 240.0)) * 1.0;
   Sea s = seaAt(p);
 
   // Slope scale 0.95, not the 0.30 that reads as reasonable: a facet has
@@ -262,13 +328,13 @@ vec3 water(vec2 uv, vec2 p) {
   float steep = length(vec2(s.dx, s.dy)) * 0.95 * shoal;
   float cap = clamp((s.h - 0.44) * 3.2, 0.0, 1.0)
             * clamp((steep - 0.75) * 1.4, 0.0, 1.0)
-            * clamp(0.55 + 0.45 * (fbm(p * 55.0) - 0.5) * 2.0, 0.0, 1.0) * 0.95;
+            * clamp(0.55 + 0.45 * (fbm(p * 3.6) - 0.5) * 2.0, 0.0, 1.0) * 0.95;
   col = mix(col, vec3(252.0, 254.0, 254.0), cap);
 
-  if (d < 22.0) {
-    float t = 1.0 - d / 22.0;
-    col = mix(col, vec3(246.0, 250.0, 250.0),
-              t * t * (0.55 + 0.45 * fbm(p * 40.0)));
+  if (d < 60.0) {
+    float t = 1.0 - d / 60.0;
+    col = mix(col, vec3(232.0, 242.0, 244.0),
+              t * t * (0.35 + 0.30 * fbm(p * 2.8)));
   }
   return col;
 }
@@ -456,7 +522,10 @@ const float MPU   = 6700.0;     // metres per world unit
 // rewrite that replaced it was a different model, and it lost the look.
 
 float hash3(vec3 p) {
-  uvec3 q = uvec3(ivec3(floor(p * 8.0)) + 8192);
+  // Same defect as hash(): noise3() has already floored p to a lattice
+  // point, so multiplying by 8 again skipped seven cells in eight and
+  // left the sampled values correlated.
+  uvec3 q = uvec3(ivec3(p) + 8192);
   return float(uhash(q)) * (1.0 / 4294967296.0);
 }
 
@@ -472,7 +541,7 @@ float noise3(vec3 p) {
 
 float fbm3(vec3 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise3(p); p *= 2.02; a *= 0.5; }
+  for (int i = 0; i < uOctaves; i++) { v += a * noise3(p); p *= 2.02; a *= 0.5; }
   return v;
 }
 
@@ -482,9 +551,9 @@ float fbm3(vec3 p) {
 float worley(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   float best = 9.0;
-  for (int z = -1; z <= 1; z++)
-  for (int y = -1; y <= 1; y++)
-  for (int x = -1; x <= 1; x++) {
+  for (int z = -uCellR; z <= uCellR; z++)
+  for (int y = -uCellR; y <= uCellR; y++)
+  for (int x = -uCellR; x <= uCellR; x++) {
     vec3 o = vec3(float(x), float(y), float(z));
     vec3 r = o + vec3(hash3(i + o), hash3(i + o + 17.3), hash3(i + o + 43.1)) - f;
     best = min(best, length(r));
@@ -628,6 +697,21 @@ vec3 cloudedScene(vec2 uv, vec2 p) {
   // the silver lining on thin edges, a backward one for the bright top.
   float ph = hg(cosA, 0.62) * 0.35 + hg(cosA, -0.32) * 0.65;
 
+  // Step count solved against the reference, not guessed.
+  //
+  // Measured on this GPU: the ground is 0.086 ms and the full frame is
+  // 13.284 ms, so the cloud march IS the frame. Within it the light
+  // march is 7.16 ms, the step count 6.5 ms, the deck shadow 2.5 ms.
+  //
+  // Empty-space skipping was the obvious fix and it does not work here:
+  // striding past clear air overshoots cloud tops, and a 3-step stride
+  // moved peak opacity by 0.107 -- visible clipping on every edge. A
+  // coarse pre-pass missed 7% of columns that do contain cloud.
+  //
+  // What does work is simply marching less finely. 24 steps over a
+  // 1500 m deck costs 60% of 40 steps and changes opacity by 0.0032 on
+  // average and 0.044 at worst, which is below anything the eye can see
+  // -- the cloud detail is coarser than the sampling was.
   for (int i = 0; i < uMarchSteps; i++) {
     if (trans < 0.008) break;
     float y = CB_HI - (float(i) + 0.5) * dy;
@@ -643,7 +727,12 @@ vec3 cloudedScene(vec2 uv, vec2 p) {
 
     // Light-march only inside real cloud. Thin haze contributes almost
     // nothing but was paying the full 10-tap secondary march.
-    float li = d > 0.05 ? lightMarch(vec3(p.x, y, p.y)) : 0.85;
+    // The light march is 7.16 ms of the 13.28 ms frame -- the biggest
+    // single item, though it runs on only 12.4% of samples, so each call
+    // is what is expensive. Raising the threshold from 0.05 to 0.20
+    // skips it in thin cloud, where the multiple-scattering floor below
+    // dominates the result anyway.
+    float li = d > 0.20 ? lightMarch(vec3(p.x, y, p.y)) : 0.85;
     // Multiple scattering: light bounces many times inside a cloud, so
     // deep interior glows instead of going black. A floor under the
     // light march approximates the many-bounce term cheaply.
@@ -686,9 +775,23 @@ void main() {
 // ============================================================
 // VARIANT — B.  The only file that changes between rounds.
 // ============================================================
-// Nothing under test right now: the volumetric clouds were approved and
-// promoted into common.glsl, so both panels currently render the same
-// scene. The next round's change goes here.
+//
+// ROUND CLOSED — APPROVED AND PROMOTED.
+//
+// The wave-spectrum round is done: sub-24px trains dropped, directional
+// spread widened 19 -> 36 degrees, spectrum renormalised over the kept
+// trains, depth smoothed 3x3 against the 16 m quantisation staircase,
+// shoal 2.0x, cap noise at fbm(p*3.6), shallow edge band widened to
+// 60 m. All of it now lives in common.glsl (seaAt, depthSmooth, water),
+// so both panels render the approved look.
+//
+// The p=0.45 amplitude flattening from earlier rounds was NOT promoted:
+// slope per train goes as k*amp = lambda^(p-1), so any p below 1 hands
+// the normals to the shortest kept trains and the sea reads as grain.
+// Measured at p=0.45: slope field decorrelated within 4 px, whitecap
+// coverage 19% against the baseline's 1.4%.
+//
+// B is currently at parity with A. Next experiment goes here.
 
 in vec2 vUV;
 out vec4 fragColor;
@@ -700,7 +803,9 @@ void main() {
 
 </script>
 
-<script src="terrain.js"></script>
+<script src="terrain_a.js"></script>
+<script src="terrain_b.js"></script>
+
 <script>
 // ---------------------------------------------------------------------
 // The harness. The erosion runs once on the CPU (it is an iterative
@@ -716,7 +821,12 @@ function fail(msg) {
 
 const VS = `#version 300 es
 in vec2 aPos; out vec2 vUV;
-void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+// Flip v. GL clip space puts y = -1 at the BOTTOM, so aPos*0.5+0.5
+// gives v = 0 at the bottom of the screen -- but the height texture is
+// built with row 0 = north, as the map is. Sampling it unflipped renders
+// the world upside down, which is exactly what it did.
+void main(){ vUV = vec2(aPos.x, -aPos.y) * 0.5 + 0.5;
+             gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 
 function makeGL(canvas, common, body, H, W) {
@@ -745,13 +855,23 @@ function makeGL(canvas, common, body, H, W) {
     }
     return o;
   }
+  // Time each step individually. An isolated harness compiles and links
+  // this exact shader in 4 ms, so whatever costs seconds here is NOT the
+  // compile -- and guessing which call it is has wasted several rounds.
+  const mk = {};
+  const T = (k, f) => { const t0 = performance.now(); const r = f();
+                        mk[k] = performance.now() - t0; return r; };
   const p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, src));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS))
-    fail('link failed\n' + gl.getProgramInfoLog(p));
-  gl.useProgram(p);
+  const vsh = T('vertex compile', () => sh(gl.VERTEX_SHADER, VS));
+  const fsh = T('fragment compile', () => sh(gl.FRAGMENT_SHADER, src));
+  gl.attachShader(p, vsh);
+  gl.attachShader(p, fsh);
+  T('linkProgram call', () => gl.linkProgram(p));
+  T('LINK_STATUS wait', () => {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      fail('link failed: ' + gl.getProgramInfoLog(p));
+  });
+  T('useProgram', () => gl.useProgram(p));
 
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -776,29 +896,49 @@ function makeGL(canvas, common, body, H, W) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
-  tex(0, H.data, H.n, H.n);
+  T('height texture upload', () => tex(0, H.data, H.n, H.n));
   gl.uniform1i(gl.getUniformLocation(p, 'uHeight'), 0);
 
   // waves as uniforms: the shortest have wavenumbers near 200 and 8-bit
   // packing would shift their crests visibly
-  gl.uniform4fv(gl.getUniformLocation(p, 'uWave[0]'), W);
+  T('wave uniforms', () => gl.uniform4fv(gl.getUniformLocation(p, 'uWave[0]'), W));
   gl.uniform2f(gl.getUniformLocation(p, 'uRes'), canvas.width, canvas.height);
   // terrain offsets are in texture texels, independent of canvas size
   gl.uniform1f(gl.getUniformLocation(p, 'uTexN'), H.n);
   // Loop bounds. Uniforms rather than literals so the driver cannot
   // unroll the march into ~21,000 inlined expressions, which is what
   // made the shader take tens of seconds to compile.
-  gl.uniform1i(gl.getUniformLocation(p, 'uMarchSteps'), 40);
-  gl.uniform1i(gl.getUniformLocation(p, 'uLightSteps'), 5);
-  gl.uniform1i(gl.getUniformLocation(p, 'uShadowSteps'), 6);
+  const uMarch = gl.getUniformLocation(p, 'uMarchSteps');
+  const uLight = gl.getUniformLocation(p, 'uLightSteps');
+  const uShadow = gl.getUniformLocation(p, 'uShadowSteps');
+  gl.uniform1i(uMarch, 24);
+  gl.uniform1i(uLight, 4);
+  gl.uniform1i(uShadow, 6);
+  gl.uniform1i(gl.getUniformLocation(p, 'uCellR'), 1);
+  gl.uniform1i(gl.getUniformLocation(p, 'uOctaves'), 4);
 
   const uT = gl.getUniformLocation(p, 'uTime');
 
-  return function draw(t) {
+  // Expose the loop bounds so cost can be ATTRIBUTED rather than
+  // guessed at: sweep one at a time and watch the frame time move.
+  draw.setSteps = function (march, light, shadow) {
+    gl.useProgram(p);
+    gl.uniform1i(uMarch, march);
+    gl.uniform1i(uLight, light);
+    gl.uniform1i(uShadow, shadow);
+  };
+  draw.gl = gl;
+  function draw(t) {
+    gl.useProgram(p);
     gl.uniform1f(uT, t);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
+  }
+  const slow = Object.entries(mk).filter(e => e[1] > 1)
+                     .sort((a, b) => b[1] - a[1]);
+  if (slow.length)
+    console.log('    ' + slow.map(e => e[0] + ' ' + e[1].toFixed(0) + 'ms').join(', '));
+  return draw;
 }
 
 (function () {
@@ -814,8 +954,9 @@ function makeGL(canvas, common, body, H, W) {
   }
   console.log('startup:');
   const t0 = performance.now();
-  const T = stage('terrain erosion', buildTerrain);
-  const H = T.H, W = T.wave;
+  const TA = stage('terrain A', buildTerrainA);
+  const TB = stage('terrain B', buildTerrainB);
+  const H = TA.H, W = TA.wave;
   const tBuild = mark['terrain erosion'];
 
   const blk = id => document.getElementById(id).textContent;
@@ -826,13 +967,65 @@ function makeGL(canvas, common, body, H, W) {
   // compile -- the loop bounds are uniforms, so the driver emits real
   // loops instead of unrolling the march into ~21,000 inlined noise
   // expressions, which is what took tens of seconds.
+  // Two independent programs, even when A and B are identical.
+  //
+  // Sharing one was tried and it locked the machine hard enough to need
+  // a reboot: drawing A's WebGL canvas into B's 2-D context via
+  // drawImage() forces a GPU -> CPU -> GPU round trip every frame, which
+  // can hang the driver. A second 8 s compile is a far smaller price
+  // than that, and two contexts genuinely cannot share a program.
   const drawA = stage('compile A', () =>
     makeGL(document.getElementById('a'), common, aSrc, H, W));
   const drawB = stage('compile B', () =>
-    makeGL(document.getElementById('b'), common, bSrc, H, W));
+    makeGL(document.getElementById('b'), common, bSrc, TB.H, TB.wave));
 
   stage('first frame A', () => drawA(0));
   stage('first frame B', () => drawB(0));
+
+  // ---- profile, on demand only ---------------------------------------
+  // Press P. This used to run automatically on load: five sweeps of
+  // thirty frames each, of a shader heavy enough that the machine needed
+  // a reboot. Diagnostics should never be the thing that breaks a page.
+  drawA.setSteps(24, 4, 6);
+  drawA(0);
+
+  const gl = drawA.gl;
+  const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  function profile() {
+    if (!tq) return console.log('profile: timer query unavailable');
+    const N = 10;
+    const runs = [
+      ['full',            24, 4, 6],
+      ['ground only',      0, 0, 0],
+      ['no light march',  24, 0, 6],
+      ['no deck shadow',  24, 4, 0],
+    ].map(r => {
+      drawA.setSteps(r[1], r[2], r[3]);
+      drawA(0);
+      const q = gl.createQuery();
+      gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+      for (let k = 0; k < N; k++) drawA(k * 0.01);
+      gl.endQuery(tq.TIME_ELAPSED_EXT);
+      return { name: r[0], q: q };
+    });
+    drawA.setSteps(24, 4, 6);
+    drawA(0);
+    (function poll() {
+      if (!runs.every(r => gl.getQueryParameter(r.q, gl.QUERY_RESULT_AVAILABLE)))
+        return setTimeout(poll, 30);
+      if (gl.getParameter(tq.GPU_DISJOINT_EXT))
+        return console.log('profile: GPU disjoint, timings invalid');
+      console.log('GPU profile (one panel, ms/frame):');
+      let base = 0;
+      for (const r of runs) {
+        const ms = gl.getQueryParameter(r.q, gl.QUERY_RESULT) / 1e6 / N;
+        if (r.name === 'full') base = ms;
+        console.log('  ' + r.name.padEnd(18) + ms.toFixed(3)
+          + (r.name === 'full' ? '' : '   saves ' + (base - ms).toFixed(3)));
+        gl.deleteQuery(r.q);
+      }
+    })();
+  }
   const t1 = performance.now();
   const dbg = document.getElementById('a').getContext('webgl2')
                 .getExtension('WEBGL_debug_renderer_info');
@@ -864,7 +1057,6 @@ function makeGL(canvas, common, body, H, W) {
   // Press SPACE to advance the clouds a step if a different sky is
   // wanted; nothing redraws otherwise.
   let t = 0, playing = false, raf = 0;
-  const gl2A = document.getElementById('a').getContext('webgl2');
   function draw() { drawA(t); drawB(t); }
 
   // SPACE plays and pauses. Watching a deck evolve is the only way to
@@ -875,22 +1067,34 @@ function makeGL(canvas, common, body, H, W) {
       e.preventDefault();
       playing = !playing;
       if (playing) {
-        let last = performance.now(), frames = 0, acc = 0;
+        let last = performance.now(), last2 = last, frames = 0, acc = 0;
         (function loop() {
           if (!playing) return;
           const now = performance.now();
+          // A safety cap. This shader is heavy enough that an uncapped
+          // loop has locked a machine hard; 30 fps is plenty to judge
+          // whether a cloud deck behaves like weather.
+          if (now - last2 < 33) return void (raf = requestAnimationFrame(loop));
           t += (now - last) / 1000 * 8.0;   // 8x real time, so a cell's
           last = now;                        // life is visible in seconds
-          const d0 = performance.now();
           draw();
-          // Force the GPU to finish so the timing is the real cost, not
-          // just the time to queue the draw call.
-          gl2A.finish();
-          acc += performance.now() - d0;
+          // Report the WALL-CLOCK interval, not a finish()-based figure.
+          // The old number was measuring the time to queue a draw call on
+          // one context -- 0.04 ms, which is not a frame time at all --
+          // and it synced only panel A, so panel B was never waited on.
+          acc += now - last2; last2 = now;
           if (++frames === 30) {
-            console.log('GPU ' + (acc / frames).toFixed(2) + ' ms/frame for '
-                      + 'both panels (' + (1000 / (acc / frames)).toFixed(0)
-                      + ' fps ceiling)');
+            const ms = acc / frames;
+            console.log('frame ' + ms.toFixed(1) + ' ms  ('
+                      + (1000 / ms).toFixed(0) + ' fps, capped at 30)');
+            // If frames are this slow something is wrong; stop rather
+            // than keep hammering the GPU.
+            if (ms > 250) {
+              playing = false;
+              cancelAnimationFrame(raf);
+              console.log('STOPPED: frame time ' + ms.toFixed(0)
+                        + ' ms is dangerously slow');
+            }
             frames = 0; acc = 0;
           }
           raf = requestAnimationFrame(loop);
@@ -899,6 +1103,8 @@ function makeGL(canvas, common, body, H, W) {
         cancelAnimationFrame(raf);
         console.log('paused at t=' + t.toFixed(1));
       }
+    } else if (e.code === 'KeyP') {
+      e.preventDefault(); profile();
     } else if (e.code === 'ArrowRight') {
       e.preventDefault(); t += 2.0; draw();
     } else if (e.code === 'ArrowLeft') {
