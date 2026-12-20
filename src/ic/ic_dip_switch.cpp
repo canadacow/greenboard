@@ -11,27 +11,27 @@ IC_DipSwitch::IC_DipSwitch(const char* name, int positions)
 
 void IC_DipSwitch::connect_position(int pos, Signal& signal) {
     signal.connect(this);
-    pos_[pos].pin = signal.pin();
-    declare_output(pos_[pos].pin);
+    pins_.pos[pos] = signal.pin();
+    declare_output(pins_.pos[pos]);
 }
 
 void IC_DipSwitch::set(int pos, bool on) {
-    pos_[pos].on = on;
+    on_[pos] = on;
 }
 
 bool IC_DipSwitch::get(int pos) const {
-    return pos_[pos].on;
+    return on_[pos];
 }
 
 void IC_DipSwitch::set_value(uint8_t val) {
     for (int i = 0; i < count_; ++i)
-        pos_[i].on = !((val >> i) & 1);   // bit=1 means OFF (High), ON=Low
+        on_[i] = !((val >> i) & 1);   // bit=1 means OFF (High), ON=Low
 }
 
 uint8_t IC_DipSwitch::value() const {
     uint8_t v = 0;
     for (int i = 0; i < count_; ++i)
-        if (!pos_[i].on) v |= (1 << i);   // OFF = High = bit set
+        if (!on_[i]) v |= (1 << i);   // OFF = High = bit set
     return v;
 }
 
@@ -41,16 +41,12 @@ void IC_DipSwitch::on_power_on() {
 
 void IC_DipSwitch::on_power_off() {
     for (int i = 0; i < count_; ++i)
-        pos_[i].pin.drive(Level::HiZ);
-}
-
-void IC_DipSwitch::on_cycle(Fiber /*caller*/) {
-    //drive_all();
+        pins_.pos[i].drive(Level::HiZ);
 }
 
 void IC_DipSwitch::drive_all() {
     for (int i = 0; i < count_; ++i)
-        pos_[i].pin.drive(pos_[i].on ? Level::Low : Level::High);
+        pins_.pos[i].drive(on_[i] ? Level::Low : Level::High);
 }
 
 } // namespace bench

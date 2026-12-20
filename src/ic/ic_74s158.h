@@ -44,24 +44,67 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
-private:
-    void update_outputs();
-
-    Pin pin_select_;   // Pin 1
-    Pin pin_strobe_;   // Pin 15
-
+public:
     struct Mux {
         Pin i0, i1, y;
     };
-    Mux muxes_[4];
+    struct Pins {
+        Pin select;   // Pin 1
+        Pin strobe;   // Pin 15
+        Mux m[4];
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        // ~STROBE High -> all outputs High (disabled)
+        if (p.strobe.level() == Level::High) {
+            for (auto& m : p.m)
+                m.y.drive(Level::High);
+            return;
+        }
+
+        bool sel = p.select.level() == Level::High;
+        for (int i = 0; i < 4; ++i) {
+            auto& m = p.m[i];
+            Level chosen = sel ? m.i1.level() : m.i0.level();
+            m.y.drive(chosen == Level::High ? Level::Low : Level::High);
+        }
+
+#if 0  // reads partner's pins without declaration -- triggers pin validation
+        if (partner_) {
+            auto to_byte = [](const Mux* lo, const Mux* hi, bool use_i1) -> uint8_t {
+                uint8_t v = 0;
+                for (int i = 0; i < 4; ++i) {
+                    Level l = use_i1 ? lo[i].i1.level() : lo[i].i0.level();
+                    if (l == Level::High) v |= (1 << i);
+                }
+                for (int i = 0; i < 4; ++i) {
+                    Level l = use_i1 ? hi[i].i1.level() : hi[i].i0.level();
+                    if (l == Level::High) v |= (1 << (i + 4));
+                }
+                return v;
+            };
+            uint8_t row_src = to_byte(p.m, partner_->muxes(), false);
+            uint8_t col_src = to_byte(p.m, partner_->muxes(), true);
+            spdlog::debug("[MUX] ADDR_SEL={} row_src(A0-A7)=0x{:02X} col_src(A8-A15)=0x{:02X}",
+                          sel ? "COL" : "ROW", row_src, col_src);
+        }
+#endif
+    }
+
+private:
+    Pins pins_{};
     IC_74S158* partner_ = nullptr;
 
 public:
     // Link the high-nibble mux so this (low) mux can log full bytes.
     void set_partner(IC_74S158* hi) { partner_ = hi; }
-    const Mux* muxes() const { return muxes_; }
+    const Mux* muxes() const { return pins_.m; }
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

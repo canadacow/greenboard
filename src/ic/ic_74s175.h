@@ -49,32 +49,32 @@ public:
             return s ? s->pin() : Pin{};
         };
 
-        pin_clr_ = connect_pin(1);
-        pin_clk_ = connect_pin(9);
-        pin_vcc_ = connect_pin(16);
+        pins_.clr = connect_pin(1);
+        pins_.clk = connect_pin(9);
+        pins_.vcc = connect_pin(16);
 
-        pin_d_[0] = connect_pin(4);
-        pin_d_[1] = connect_pin(5);
-        pin_d_[2] = connect_pin(12);
-        pin_d_[3] = connect_pin(13);
+        pins_.d[0] = connect_pin(4);
+        pins_.d[1] = connect_pin(5);
+        pins_.d[2] = connect_pin(12);
+        pins_.d[3] = connect_pin(13);
 
-        pin_q_[0] = pin(2);
-        pin_q_[1] = pin(7);
-        pin_q_[2] = pin(10);
-        pin_q_[3] = pin(15);
+        pins_.q[0] = pin(2);
+        pins_.q[1] = pin(7);
+        pins_.q[2] = pin(10);
+        pins_.q[3] = pin(15);
 
-        pin_nq_[0] = pin(3);
-        pin_nq_[1] = pin(6);
-        pin_nq_[2] = pin(11);
-        pin_nq_[3] = pin(14);
+        pins_.nq[0] = pin(3);
+        pins_.nq[1] = pin(6);
+        pins_.nq[2] = pin(11);
+        pins_.nq[3] = pin(14);
 
-        declare_input(pin_clr_); declare_input(pin_clk_);
-        for (int i = 0; i < 4; ++i) declare_async_input(pin_d_[i]);
-        for (int i = 0; i < 4; ++i) { declare_output(pin_q_[i]); declare_output(pin_nq_[i]); }
+        declare_input(pins_.clr); declare_input(pins_.clk);
+        for (int i = 0; i < 4; ++i) declare_async_input(pins_.d[i]);
+        for (int i = 0; i < 4; ++i) { declare_output(pins_.q[i]); declare_output(pins_.nq[i]); }
     }
 
     // Override a specific D pin from async to sync (adds DAG edge).
-    void set_d_sync(int index) { declare_input(pin_d_[index]); }
+    void set_d_sync(int index) { declare_input(pins_.d[index]); }
 
     void save(cereal::BinaryOutputArchive& ar) override { serialize(ar); }
     void load(cereal::BinaryInputArchive& ar) override { serialize(ar); }
@@ -85,49 +85,60 @@ public:
 protected:
     void on_power_on() override {
         clr_prev_ = Level::HiZ;
-        drive_clear();
+        drive_clear(pins_);
     }
 
     void on_power_off() override {
-        pin_q_[0].release(); pin_nq_[0].release();
-        pin_q_[1].release(); pin_nq_[1].release();
-        pin_q_[2].release(); pin_nq_[2].release();
-        pin_q_[3].release(); pin_nq_[3].release();
+        pins_.q[0].release(); pins_.nq[0].release();
+        pins_.q[1].release(); pins_.nq[1].release();
+        pins_.q[2].release(); pins_.nq[2].release();
+        pins_.q[3].release(); pins_.nq[3].release();
     }
 
-    void on_cycle(Fiber /*caller*/) override {
-        Level clr = pin_clr_.level();
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin clr;
+        Pin clk;
+        Pin vcc;
+        Pin d[4];
+        Pin q[4];
+        Pin nq[4];
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        Level clr = p.clr.level();
 
         // ~CLR falling edge: async clear
         if (clr == Level::Low && clr_prev_ != Level::Low)
-            drive_clear();
+            drive_clear(p);
         clr_prev_ = clr;
 
         // Latch D -> Q, ~Q every cycle (when not cleared)
         if (clr != Level::Low) {
             int8_t v;
-            v = (int8_t)pin_d_[0].level(); pin_q_[0].drive((Level)(v | (v - 1))); pin_nq_[0].drive((Level)((-v) | 1));
-            v = (int8_t)pin_d_[1].level(); pin_q_[1].drive((Level)(v | (v - 1))); pin_nq_[1].drive((Level)((-v) | 1));
-            v = (int8_t)pin_d_[2].level(); pin_q_[2].drive((Level)(v | (v - 1))); pin_nq_[2].drive((Level)((-v) | 1));
-            v = (int8_t)pin_d_[3].level(); pin_q_[3].drive((Level)(v | (v - 1))); pin_nq_[3].drive((Level)((-v) | 1));
+            v = (int8_t)p.d[0].level(); p.q[0].drive((Level)(v | (v - 1))); p.nq[0].drive((Level)((-v) | 1));
+            v = (int8_t)p.d[1].level(); p.q[1].drive((Level)(v | (v - 1))); p.nq[1].drive((Level)((-v) | 1));
+            v = (int8_t)p.d[2].level(); p.q[2].drive((Level)(v | (v - 1))); p.nq[2].drive((Level)((-v) | 1));
+            v = (int8_t)p.d[3].level(); p.q[3].drive((Level)(v | (v - 1))); p.nq[3].drive((Level)((-v) | 1));
         }
     }
 
 private:
-    void drive_clear() {
-        pin_q_[0].drive(Level::Low); pin_nq_[0].drive(Level::High);
-        pin_q_[1].drive(Level::Low); pin_nq_[1].drive(Level::High);
-        pin_q_[2].drive(Level::Low); pin_nq_[2].drive(Level::High);
-        pin_q_[3].drive(Level::Low); pin_nq_[3].drive(Level::High);
+    static __forceinline void drive_clear(const Pins& p) {
+        p.q[0].drive(Level::Low); p.nq[0].drive(Level::High);
+        p.q[1].drive(Level::Low); p.nq[1].drive(Level::High);
+        p.q[2].drive(Level::Low); p.nq[2].drive(Level::High);
+        p.q[3].drive(Level::Low); p.nq[3].drive(Level::High);
     }
 
-    Pin pin_clr_;
-    Pin pin_clk_;
-    Pin pin_vcc_;
-    Pin pin_d_[4];
-    Pin pin_q_[4];
-    Pin pin_nq_[4];
+    Pins pins_{};
     Level clr_prev_ = Level::HiZ;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

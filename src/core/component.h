@@ -4,7 +4,9 @@
 #include "host_platform/fiber.h"
 #include <cereal/archives/binary.hpp>
 #include <functional>
+#include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace bench {
@@ -40,6 +42,42 @@ public:
     // Save/load state for save-states. Default no-op (combinational ICs).
     virtual void save(cereal::BinaryOutputArchive&) {}
     virtual void load(cereal::BinaryInputArchive&) {}
+
+    // ---- Compiled DAG support (see core/scheduler.h, docs/optimization.md) ----
+    // Each permutation's plan is compiled at runtime into one straight-line
+    // function (core/cg_runtime.h). How a component appears in that code:
+    //   Virtual -- called through its virtual on_cycle, as the plan walk does.
+    //   Direct  -- called through a pointer straight to Class::on_cycle (no
+    //              vtable lookup). Opt in with BENCH_CG_DIRECT(Class).
+    //   Pins    -- its logic is inlined: `chip->eval(PINS)` with PINS a
+    //              constexpr copy of the chip's `pins_`, so every pin index
+    //              is a literal. Opt in with BENCH_CG_PINS(). The chip keeps
+    //              one definition of its logic, eval(const Pins&), defined
+    //              in its header, which on_cycle also calls.
+    enum class CgKind { Virtual, Direct, Pins };
+    struct CgInfo {
+        CgKind kind = CgKind::Virtual;
+        void (*direct)(Component*, Fiber) = nullptr;   // Direct: the call target
+        std::string pins;       // flat brace-initializer body for the Pins struct
+        bool noinline = false;  // keep one copy per chip, not one per permutation
+    };
+    virtual void cg_describe(CgInfo&) const {}
+    void cg_cycle(Fiber f) { on_cycle(f); }
+
+    // A Pins struct must be an aggregate made only of Pin / PinBlock / int
+    // members (all int-sized), so a flat list of ints brace-initializes it.
+    template<class P>
+    static std::string cg_flat(const P& p) {
+        static_assert(std::is_aggregate_v<P> && std::is_trivially_copyable_v<P> &&
+                      sizeof(P) % sizeof(int) == 0, "Pins must be a flat aggregate of ints");
+        const int* v = reinterpret_cast<const int*>(&p);
+        std::string s;
+        for (size_t i = 0; i < sizeof(P) / sizeof(int); ++i) {
+            if (i) s += ",";
+            s += std::to_string(v[i]);
+        }
+        return s;
+    }
 
     // Pin direction declarations for wiring visualization and dependency graph.
     static constexpr int SLOT_WORDS = (SignalPool::MAX_SIGNALS + 63) / 64;
@@ -92,31 +130,52 @@ public:
         uint64_t in_mask[SLOT_WORDS]  = {};
         std::function<BidirDir()> direction;
         BidirDir possible = {};
+
+        // The same callable as `direction`, as a plain function pointer plus
+        // context. The scheduler calls this every cycle: one load to reach
+        // the target, not std::function's impl-then-vtable chase.
+        BidirDir (*dir_fn)(void*) = nullptr;
+        void* dir_ctx = nullptr;
+        std::shared_ptr<void> dir_owner;  // keeps dir_ctx alive
+
+        template<class F>
+        void set_direction(F&& f) {
+            using Fn = std::decay_t<F>;
+            auto owned = std::make_shared<Fn>(std::forward<F>(f));
+            Fn* raw = owned.get();
+            dir_ctx = raw;
+            dir_fn = [](void* c) -> BidirDir { return (*static_cast<Fn*>(c))(); };
+            direction = [raw]() -> BidirDir { return (*raw)(); };
+            dir_owner = std::move(owned);
+        }
     };
 
     // Single-sided bidir block. Default possible: Input | Output.
+    template<class F>
     void declare_bidir_block(std::initializer_list<Pin> pins,
                              BidirDir possible_states,
-                             std::function<BidirDir()> dir_fn) {
+                             F&& dir_fn) {
         bidir_blocks_.emplace_back();
         auto& b = bidir_blocks_.back();
         for (auto p : pins)
             if (p.idx != 0)
                 b.out_mask[p.idx / 64] |= uint64_t(1) << (p.idx % 64);
-        b.direction = std::move(dir_fn);
+        b.set_direction(std::forward<F>(dir_fn));
         b.possible = possible_states;
     }
-    void declare_bidir_block(std::initializer_list<Pin> pins, std::function<BidirDir()> dir_fn) {
-        declare_bidir_block(pins, BidirDir::Input | BidirDir::Output, std::move(dir_fn));
+    template<class F>
+    void declare_bidir_block(std::initializer_list<Pin> pins, F&& dir_fn) {
+        declare_bidir_block(pins, BidirDir::Input | BidirDir::Output, std::forward<F>(dir_fn));
     }
 
     // Paired bidir block with explicit possible states.
     // out_pins driven when direction()=Output, in_pins driven when Input.
     // HiZ: both sides disconnected.
+    template<class F>
     void declare_bidir_pair(std::initializer_list<Pin> out_pins,
                             std::initializer_list<Pin> in_pins,
                             BidirDir possible_states,
-                            std::function<BidirDir()> dir_fn) {
+                            F&& dir_fn) {
         bidir_blocks_.emplace_back();
         auto& b = bidir_blocks_.back();
         for (auto p : out_pins)
@@ -125,7 +184,7 @@ public:
         for (auto p : in_pins)
             if (p.idx != 0)
                 b.in_mask[p.idx / 64] |= uint64_t(1) << (p.idx % 64);
-        b.direction = std::move(dir_fn);
+        b.set_direction(std::forward<F>(dir_fn));
         b.possible = possible_states;
     }
 
@@ -155,5 +214,26 @@ private:
     std::vector<BidirBlock> bidir_blocks_;
     friend class Scheduler;
 };
+
+// Put one of these at the end of a chip class body.
+#define BENCH_CG_DIRECT(Class)                                              \
+public:                                                                     \
+    void cg_describe(::bench::Component::CgInfo& i) const override {        \
+        i.kind = ::bench::Component::CgKind::Direct;                        \
+        i.direct = &Class::cg_direct;                                       \
+    }                                                                       \
+    static void cg_direct(::bench::Component* c, ::bench::Fiber f) {        \
+        static_cast<Class*>(c)->Class::on_cycle(f);                         \
+    }
+
+// NOINLINE: true for big chips, so the compiler specializes the logic once
+// per chip instance and not once per permutation.
+#define BENCH_CG_PINS(NOINLINE)                                             \
+public:                                                                     \
+    void cg_describe(::bench::Component::CgInfo& i) const override {        \
+        i.kind = ::bench::Component::CgKind::Pins;                          \
+        i.pins = ::bench::Component::cg_flat(pins_);                        \
+        i.noinline = NOINLINE;                                              \
+    }
 
 } // namespace bench

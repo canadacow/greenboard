@@ -44,7 +44,7 @@ public:
     IC_74S138() : CallbackComponent("74S138") { set_description("3-to-8 Decoder"); }
 
     // Make ~G2B async (for U66 where ~G2B = ~AEN from registered U98).
-    void set_g2b_async() { declare_async_input(g2b_); }
+    void set_g2b_async() { declare_async_input(pins_.g2b); }
 
     void install(Socket& socket) {
         auto pin = [&](int p) -> Pin {
@@ -57,42 +57,42 @@ public:
             return s ? s->pin() : Pin{};
         };
 
-        a_   = connect_pin(1);
-        b_   = connect_pin(2);
-        c_   = connect_pin(3);
-        g2a_ = connect_pin(4);
-        g2b_ = connect_pin(5);
-        g1_  = connect_pin(6);
+        pins_.a   = connect_pin(1);
+        pins_.b   = connect_pin(2);
+        pins_.c   = connect_pin(3);
+        pins_.g2a = connect_pin(4);
+        pins_.g2b = connect_pin(5);
+        pins_.g1  = connect_pin(6);
 
         // Outputs: ~Y0=pin15, ~Y1=pin14, ..., ~Y7=pin7
         static constexpr int y_pins[] = {15, 14, 13, 12, 11, 10, 9, 7};
         for (int i = 0; i < 8; ++i)
-            y_[i] = pin(y_pins[i]);
+            pins_.y[i] = pin(y_pins[i]);
 
         // VCC
         Signal* vcc = socket.pin_signal(16);
         if (vcc) vcc->connect(this);
 
         // Pin directions
-        declare_input(a_); declare_input(b_); declare_input(c_);
-        declare_input(g2a_); declare_input(g2b_); declare_input(g1_);
+        declare_input(pins_.a); declare_input(pins_.b); declare_input(pins_.c);
+        declare_input(pins_.g2a); declare_input(pins_.g2b); declare_input(pins_.g1);
         for (int i : active_)
-            declare_output(y_[i]);
+            declare_output(pins_.y[i]);
     }
 
 protected:
     void on_power_on() override {
         for (int i : active_)
-            y_[i].drive(Level::High);
+            pins_.y[i].drive(Level::High);
     }
 
     void on_power_off() override {
         for (int i : active_)
-            y_[i].release();
+            pins_.y[i].release();
     }
 
     void on_cycle(Fiber /*caller*/) override {
-        update_outputs();
+        eval(pins_);
     }
 
 private:
@@ -104,38 +104,48 @@ private:
         return a;
     }();
 
-    void update_outputs() {
+public:
+    struct Pins {
+        // Select inputs
+        Pin a;     // Pin 1: A (LSB)
+        Pin b;     // Pin 2: B
+        Pin c;     // Pin 3: C (MSB)
+
+        // Enable inputs
+        Pin g2a;   // Pin 4: ~G2A (active low)
+        Pin g2b;   // Pin 5: ~G2B (active low)
+        Pin g1;    // Pin 6: G1 (active high)
+
+        // Outputs (~Y0 through ~Y7, active low)
+        Pin y[8];
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
         bool enabled =
-            g1_.level()  == Level::High &&
-            g2a_.level() == Level::Low &&
-            g2b_.level() == Level::Low;
+            p.g1.level()  == Level::High &&
+            p.g2a.level() == Level::Low &&
+            p.g2b.level() == Level::Low;
 
         if (enabled) {
             int sel = 0;
-            if (a_.level() == Level::High) sel |= 1;
-            if (b_.level() == Level::High) sel |= 2;
-            if (c_.level() == Level::High) sel |= 4;
+            if (p.a.level() == Level::High) sel |= 1;
+            if (p.b.level() == Level::High) sel |= 2;
+            if (p.c.level() == Level::High) sel |= 4;
 
             for (int i : active_)
-                y_[i].drive(i == sel ? Level::Low : Level::High);
+                p.y[i].drive(i == sel ? Level::Low : Level::High);
         } else {
             for (int i : active_)
-                y_[i].drive(Level::High);
+                p.y[i].drive(Level::High);
         }
     }
 
-    // Select inputs
-    Pin a_;     // Pin 1: A (LSB)
-    Pin b_;     // Pin 2: B
-    Pin c_;     // Pin 3: C (MSB)
+private:
+    Pins pins_{};
 
-    // Enable inputs
-    Pin g2a_;   // Pin 4: ~G2A (active low)
-    Pin g2b_;   // Pin 5: ~G2B (active low)
-    Pin g1_;    // Pin 6: G1 (active high)
-
-    // Outputs (~Y0 through ~Y7, active low)
-    Pin y_[8];
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

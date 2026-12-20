@@ -25,19 +25,27 @@ public:
     uint8_t value() const;
 
 protected:
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
     void on_power_on() override;
     void on_power_off() override;
+
+public:
+    struct Pins { Pin pos[8]; };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& /*p*/) {
+        //drive_all();
+    }
 
 private:
     void drive_all();
 
-    struct Position {
-        Pin pin{};
-        bool on = false;   // true = closed = Low
-    };
-    Position pos_[8];
+    Pins pins_{};
+    bool on_[8] = {};   // per position: true = closed = Low
     int count_;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

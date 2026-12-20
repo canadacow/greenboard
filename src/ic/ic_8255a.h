@@ -50,43 +50,267 @@ public:
            reset_prev_, wr_prev_, cs_prev_, rd_prev_, write_pending_);
     }
 
+    struct Pins {
+        // Data bus pins D0-D7
+        Pin d[8];
+
+        // Port A pins (PA0=pin4, PA1=pin3, PA2=pin2, PA3=pin1, PA4=pin40, ..., PA7=pin37)
+        Pin pa[8];
+
+        // Port B pins (PB0=pin18 .. PB7=pin25)
+        Pin pb[8];
+
+        // Port C pins (PC0=pin14, PC1=pin15, PC2=pin16, PC3=pin17,
+        //              PC4=pin13, PC5=pin12, PC6=pin11, PC7=pin10)
+        Pin pc[8];
+
+        // Control pins
+        Pin cs;      // Pin  6: ~CS
+        Pin rd;      // Pin  5: ~RD
+        Pin wr;      // Pin 36: ~WR
+        Pin a0;      // Pin  9: A0
+        Pin a1;      // Pin  8: A1
+        Pin reset;   // Pin 35: RESET
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        Level reset_cur = p.reset.level();
+        Level wr_cur = p.wr.level();
+        Level cs_cur = p.cs.level();
+        Level rd_cur = p.rd.level();
+
+        // RESET rising edge
+        if (reset_cur == Level::High && reset_prev_ != Level::High)
+            on_reset(p);
+
+        // Bus write: deferred pattern -- data settles one cycle after ~WR+~CS assert.
+        if (write_pending_) {
+            write_pending_ = false;
+            on_bus_write(p);
+        } else if ((wr_cur == Level::Low && wr_prev_ != Level::Low && cs_cur == Level::Low) ||
+                   (cs_cur == Level::Low && cs_prev_ != Level::Low && wr_cur == Level::Low)) {
+            write_pending_ = true;
+        }
+
+        // Bus read: ~RD falling while ~CS active
+        if (rd_cur == Level::Low && rd_prev_ != Level::Low && cs_cur == Level::Low)
+            on_bus_read(p);
+        if (cs_cur == Level::Low && cs_prev_ != Level::Low && rd_cur == Level::Low)
+            on_bus_read(p);
+
+        // Release data bus when ~RD or ~CS goes inactive
+        if ((rd_cur == Level::High && rd_prev_ != Level::High) ||
+            (cs_cur == Level::High && cs_prev_ != Level::High))
+            release_data(p);
+
+        reset_prev_ = reset_cur;
+        wr_prev_ = wr_cur;
+        cs_prev_ = cs_cur;
+        rd_prev_ = rd_cur;
+    }
+
 protected:
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
 private:
-    void on_bus_write();
-    void on_bus_read();
-    void on_reset();
-    void drive_data(uint8_t value);
-    void release_data();
-    uint8_t read_data() const;
-    uint8_t read_port_a() const;
-    uint8_t read_port_b() const;
-    uint8_t read_port_c() const;
-    void write_port_a(uint8_t value);
-    void write_port_b(uint8_t value);
-    void write_port_c(uint8_t value);
+    void on_reset(const Pins& p) {
+        // Reset: all ports set to input mode, all latches cleared
+        control_ = 0x9B;
+        latch_a_ = 0;
+        latch_b_ = 0;
+        latch_c_ = 0;
+        pa_input_ = true;
+        pb_input_ = true;
+        pc_upper_input_ = true;
+        pc_lower_input_ = true;
 
-    // Data bus pins D0-D7
-    Pin pin_d_[8];
+        write_pending_ = false;
 
-    // Port A pins (PA0=pin4, PA1=pin3, PA2=pin2, PA3=pin1, PA4=pin40, ..., PA7=pin37)
-    Pin pin_pa_[8];
+        // Release all port pins (go HiZ since all are now inputs)
+        for (int i = 0; i < 8; ++i) {
+            Pin pa = p.pa[i];   // release() is non-const
+            Pin pb = p.pb[i];
+            Pin pc = p.pc[i];
+            pa.release();
+            pb.release();
+            pc.release();
+        }
 
-    // Port B pins (PB0=pin18 .. PB7=pin25)
-    Pin pin_pb_[8];
+    }
 
-    // Port C pins (PC0=pin14, PC1=pin15, PC2=pin16, PC3=pin17,
-    //              PC4=pin13, PC5=pin12, PC6=pin11, PC7=pin10)
-    Pin pin_pc_[8];
+    void on_bus_write(const Pins& p) {
+        uint8_t data = read_data(p);
+        bool a0 = p.a0.level() == Level::High;
+        bool a1 = p.a1.level() == Level::High;
+        int port = (a1 ? 2 : 0) | (a0 ? 1 : 0);
 
-    // Control pins
-    Pin pin_cs_;     // Pin  6: ~CS
-    Pin pin_rd_;     // Pin  5: ~RD
-    Pin pin_wr_;     // Pin 36: ~WR
-    Pin pin_a0_;     // Pin  9: A0
-    Pin pin_a1_;     // Pin  8: A1
-    Pin pin_reset_;  // Pin 35: RESET
+
+        switch (port) {
+            case 0:  // Port A
+                latch_a_ = data;
+                if (!pa_input_) write_port_a(p, data);
+                break;
+
+            case 1:  // Port B
+                latch_b_ = data;
+                if (!pb_input_) write_port_b(p, data);
+                break;
+
+            case 2:  // Port C
+                latch_c_ = data;
+                write_port_c(p, data);
+                break;
+
+            case 3:  // Control register
+                if (data & 0x80) {
+                    // Mode set
+                    control_ = data;
+                    pa_input_       = (data & 0x10) != 0;
+                    pc_upper_input_ = (data & 0x08) != 0;
+                    pb_input_       = (data & 0x02) != 0;
+                    pc_lower_input_ = (data & 0x01) != 0;
+
+                    // Clear output latches
+                    latch_a_ = 0;
+                    latch_b_ = 0;
+                    latch_c_ = 0;
+
+                    // Drive output ports, release input ports
+                    if (!pa_input_) write_port_a(p, 0); else {
+                        for (int i = 0; i < 8; ++i) {
+                            Pin pa = p.pa[i];   // release() is non-const
+                            pa.release();
+                        }
+                    }
+                    if (!pb_input_) write_port_b(p, 0); else {
+                        for (int i = 0; i < 8; ++i) {
+                            Pin pb = p.pb[i];   // release() is non-const
+                            pb.release();
+                        }
+                    }
+                    write_port_c(p, 0);  // handles mixed input/output
+
+                } else {
+                    // Bit set/reset on Port C
+                    int bit = (data >> 1) & 0x07;
+                    if (data & 0x01)
+                        latch_c_ |= (1 << bit);
+                    else
+                        latch_c_ &= ~(1 << bit);
+                    write_port_c(p, latch_c_);
+                }
+                break;
+        }
+    }
+
+    void on_bus_read(const Pins& p) {
+        bool a0 = p.a0.level() == Level::High;
+        bool a1 = p.a1.level() == Level::High;
+        int port = (a1 ? 2 : 0) | (a0 ? 1 : 0);
+
+        switch (port) {
+            case 0: {
+                uint8_t val = pa_input_ ? read_port_a(p) : latch_a_;
+                drive_data(p, val);
+                break;
+            }
+            case 1:  drive_data(p, pb_input_ ? read_port_b(p) : latch_b_); break;
+            case 2:  drive_data(p, read_port_c(p)); break;
+            case 3:  drive_data(p, control_); break;  // some 8255 variants allow reading control
+        }
+    }
+
+    __forceinline uint8_t read_port_a(const Pins& p) const {
+        uint8_t val = 0;
+        for (int i = 0; i < 8; ++i) {
+            if (p.pa[i].level() == Level::High)
+                val |= (1 << i);
+        }
+        return val;
+    }
+
+    __forceinline uint8_t read_port_b(const Pins& p) const {
+        uint8_t val = 0;
+        for (int i = 0; i < 8; ++i) {
+            if (p.pb[i].level() == Level::High)
+                val |= (1 << i);
+        }
+        return val;
+    }
+
+    __forceinline uint8_t read_port_c(const Pins& p) const {
+        uint8_t val = 0;
+        for (int i = 0; i < 8; ++i) {
+            bool is_input = (i >= 4) ? pc_upper_input_ : pc_lower_input_;
+            if (is_input) {
+                // Input: read pin level
+                if (p.pc[i].level() == Level::High)
+                    val |= (1 << i);
+            } else {
+                // Output: return latch value
+                val |= (latch_c_ & (1 << i));
+            }
+        }
+        return val;
+    }
+
+    __forceinline void write_port_a(const Pins& p, uint8_t value) {
+        for (int i = 0; i < 8; ++i) {
+            p.pa[i].drive((value >> i) & 1 ? Level::High : Level::Low);
+        }
+    }
+
+    __forceinline void write_port_b(const Pins& p, uint8_t value) {
+        for (int i = 0; i < 8; ++i) {
+            p.pb[i].drive((value >> i) & 1 ? Level::High : Level::Low);
+        }
+    }
+
+    __forceinline void write_port_c(const Pins& p, uint8_t value) {
+        // Port C has split direction: upper and lower nibbles independent
+        for (int i = 0; i < 4; ++i) {
+            if (!pc_lower_input_)
+                p.pc[i].drive((value >> i) & 1 ? Level::High : Level::Low);
+            else if (pc_lower_input_) {
+                Pin pc = p.pc[i];   // release() is non-const
+                pc.release();
+            }
+        }
+        for (int i = 4; i < 8; ++i) {
+            if (!pc_upper_input_)
+                p.pc[i].drive((value >> i) & 1 ? Level::High : Level::Low);
+            else if (pc_upper_input_) {
+                Pin pc = p.pc[i];   // release() is non-const
+                pc.release();
+            }
+        }
+    }
+
+    __forceinline void drive_data(const Pins& p, uint8_t value) {
+        for (int i = 0; i < 8; ++i) {
+            p.d[i].drive((value >> i) & 1 ? Level::High : Level::Low);
+        }
+    }
+
+    __forceinline void release_data(const Pins& p) {
+        for (int i = 0; i < 8; ++i) {
+            Pin d = p.d[i];   // release() is non-const
+            d.release();
+        }
+    }
+
+    __forceinline uint8_t read_data(const Pins& p) const {
+        uint8_t val = 0;
+        for (int i = 0; i < 8; ++i) {
+            if (p.d[i].level() == Level::High)
+                val |= (1 << i);
+        }
+        return val;
+    }
+
+    Pins pins_{};
     Pin pin_vcc_;    // Pin 26: VCC
 
     // Internal state
@@ -108,6 +332,7 @@ private:
     Level rd_prev_ = Level::HiZ;
     bool write_pending_ = false;   // deferred write: data settles one cycle after ~WR falls
 
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

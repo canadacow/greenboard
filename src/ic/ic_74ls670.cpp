@@ -17,28 +17,28 @@ void IC_74LS670::install(Socket& socket) {
     };
 
     // Data inputs: D0=pin15, D1=pin1, D2=pin2, D3=pin3
-    pin_d_[0] = connect_pin(15);
-    pin_d_[1] = connect_pin(1);
-    pin_d_[2] = connect_pin(2);
-    pin_d_[3] = connect_pin(3);
+    pins_.d[0] = connect_pin(15);
+    pins_.d[1] = connect_pin(1);
+    pins_.d[2] = connect_pin(2);
+    pins_.d[3] = connect_pin(3);
 
     // Data outputs: Q0=pin10, Q1=pin9, Q2=pin7, Q3=pin6
-    pin_q_[0] = pin(10);
-    pin_q_[1] = pin(9);
-    pin_q_[2] = pin(7);
-    pin_q_[3] = pin(6);
+    pins_.q[0] = pin(10);
+    pins_.q[1] = pin(9);
+    pins_.q[2] = pin(7);
+    pins_.q[3] = pin(6);
 
     // Read address: RA=pin4, RB=pin5
-    pin_ra_ = connect_pin(4);
-    pin_rb_ = connect_pin(5);
+    pins_.ra = connect_pin(4);
+    pins_.rb = connect_pin(5);
 
     // Write address: WA=pin14, WB=pin13
-    pin_wa_ = connect_pin(14);
-    pin_wb_ = connect_pin(13);
+    pins_.wa = connect_pin(14);
+    pins_.wb = connect_pin(13);
 
     // Enables: ~RE=pin11, ~WE=pin12
-    pin_re_ = connect_pin(11);
-    pin_we_ = connect_pin(12);
+    pins_.re = connect_pin(11);
+    pins_.we = connect_pin(12);
 
     // VCC
     Signal* vcc = socket.pin_signal(16);
@@ -46,19 +46,19 @@ void IC_74LS670::install(Socket& socket) {
 
     // Pin directions
     if (async_d_)
-        for (auto& p : pin_d_) declare_async_input(p);
+        for (auto& p : pins_.d) declare_async_input(p);
     else
-        for (auto& p : pin_d_) declare_input(p);
-    for (auto& p : pin_q_) { declare_input(p); declare_output(p); }
-    declare_input(pin_ra_); declare_input(pin_rb_);
-    declare_input(pin_wa_); declare_input(pin_wb_);
-    declare_input(pin_re_); declare_input(pin_we_);
+        for (auto& p : pins_.d) declare_input(p);
+    for (auto& p : pins_.q) { declare_input(p); declare_output(p); }
+    declare_input(pins_.ra); declare_input(pins_.rb);
+    declare_input(pins_.wa); declare_input(pins_.wb);
+    declare_input(pins_.re); declare_input(pins_.we);
 
     // Q outputs are only driven when ~RE=Low.
     // When ~RE=High, outputs are tri-stated (HiZ) -- no DAG dependency.
-    declare_bidir_block({pin_q_[0], pin_q_[1], pin_q_[2], pin_q_[3]},
+    declare_bidir_block({pins_.q[0], pins_.q[1], pins_.q[2], pins_.q[3]},
                         BidirDir::HiZ | BidirDir::Output,
-                        [this]() { return (dma_output_ || pin_re_.level() == Level::Low) ? BidirDir::Output : BidirDir::HiZ; });
+                        [this]() { return (dma_output_ || pins_.re.level() == Level::Low) ? BidirDir::Output : BidirDir::HiZ; });
 }
 
 void IC_74LS670::on_power_on() {
@@ -69,49 +69,7 @@ void IC_74LS670::on_power_on() {
 
 void IC_74LS670::on_power_off() {
     if (driving_) {
-        for (auto& p : pin_q_) p.release();
-        driving_ = false;
-    }
-}
-
-void IC_74LS670::on_cycle(Fiber /*caller*/) { update(); }
-
-void IC_74LS670::update() {
-    // Write: transparent when ~WE=Low
-    if (pin_we_.level() == Level::Low) {
-        int wa = ((pin_wb_.level() == Level::High) ? 2 : 0)
-               | ((pin_wa_.level() == Level::High) ? 1 : 0);
-        uint8_t data = 0;
-        for (int i = 0; i < 4; ++i) {
-            if (pin_d_[i].level() == Level::High)
-                data |= (1 << i);
-        }
-        regs_[wa] = data;
-    }
-
-    // Read: outputs driven when ~RE=Low, tri-stated when High
-    if (pin_re_.level() == Level::Low) {
-        // 74LS670: read address has A as MSB, B as LSB (opposite of write side)
-        int ra = ((pin_ra_.level() == Level::High) ? 2 : 0)
-               | ((pin_rb_.level() == Level::High) ? 1 : 0);
-        uint8_t data = regs_[ra];
-        // Simultaneous read/write to same address: output reflects inputs
-        if (pin_we_.level() == Level::Low) {
-            int wa = ((pin_wb_.level() == Level::High) ? 2 : 0)
-                   | ((pin_wa_.level() == Level::High) ? 1 : 0);
-            if (ra == wa) {
-                data = 0;
-                for (int i = 0; i < 4; ++i) {
-                    if (pin_d_[i].level() == Level::High)
-                        data |= (1 << i);
-                }
-            }
-        }
-        for (int i = 0; i < 4; ++i)
-            pin_q_[i].drive((data >> i) & 1 ? Level::High : Level::Low);
-        driving_ = true;
-    } else if (driving_) {
-        for (auto& p : pin_q_) p.release();
+        for (auto& p : pins_.q) p.release();
         driving_ = false;
     }
 }

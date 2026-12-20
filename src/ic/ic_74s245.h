@@ -42,9 +42,39 @@ public:
     // transceiver's timing into its own wave, e.g. 8288 folding U8).
     void evaluate_now() { on_cycle(nullptr); }
 
+    struct Pins {
+        PinBlock<8> a;   // A side (contiguous, pair-ordered)
+        PinBlock<8> b;   // B side (contiguous, pair-ordered)
+        Pin g;           // Pin  1: ~G (enable)
+        Pin dir;         // Pin 19: DIR
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        // Direction is always set externally by the bus controller (8288/8237A)
+        // via set_driving().  We never read the DIR pin -- the controller is the
+        // authority, and driving_ feeds the bidir lambda for correct DAG ordering.
+
+        Level buf[8];
+        if (driving_ == Driving::A) {
+            p.b.read(buf);
+            p.a.drive(buf);
+        }
+
+        if (driving_ == Driving::B) {
+            p.a.read(buf);
+            p.b.drive(buf);
+        }
+    }
+
     // Set direction from bus controller (8288/8237A).
     // This is the sole authority on direction -- the DIR pin is not read.
-    void set_driving(Driving driving);
+    // Defined inline: reached from the 8288 / 8237A per-cycle logic, which
+    // compiled DAG code inlines from headers only.
+    void set_driving(Driving driving) {
+        pending_driving_ = driving;
+    }
 
     // Force a transfer in a specific direction, bypassing the DIR pin.
     // Used when the DIR pin hasn't propagated yet (e.g. U13's DIR comes
@@ -55,13 +85,12 @@ public:
 
 protected:
     void on_power_on() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
 private:
     void release_outputs();
 
-    PinBlock<8> a_;   // A side (contiguous, pair-ordered)
-    PinBlock<8> b_;   // B side (contiguous, pair-ordered)
+    Pins pins_{};
 
     enum class Driving driving_ = Driving::None;       // active (read by on_cycle)
     enum class Driving pending_driving_ = Driving::None; // staged (committed by bidir lambda)
@@ -74,10 +103,8 @@ public:
     template <class Archive> void serialize(Archive& ar) {
         ar(driving_, pending_driving_);
     }
-private:
 
-    Pin g_;    // Pin  1: ~G (enable)
-    Pin dir_;  // Pin 19: DIR
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

@@ -37,15 +37,28 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
-private:
-    void update_outputs();
-
+public:
     struct Gate {
         Pin a, b, y;
     };
-    Gate gates_[4];
+    struct Pins { Gate g[4]; };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        for (auto& g : p.g) {
+            // Bitwise &, not &&: no branch on live signal values.
+            bool both = (g.a.level() == Level::High) & (g.b.level() == Level::High);
+            g.y.drive(both ? Level::Low : Level::High);
+        }
+    }
+
+private:
+    Pins pins_{};
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

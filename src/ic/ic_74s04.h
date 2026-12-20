@@ -56,10 +56,10 @@ public:
 
         for (int i = 0; i < 6; ++i) {
             if (MASK & (1 << i)) {
-                gates_[i].a = connect_pin(pins[i][0]);
-                gates_[i].y = pin(pins[i][1]);
-                declare_input(gates_[i].a);
-                declare_output(gates_[i].y);
+                pins_.g[i].a = connect_pin(pins[i][0]);
+                pins_.g[i].y = pin(pins[i][1]);
+                declare_input(pins_.g[i].a);
+                declare_output(pins_.g[i].y);
             }
         }
 
@@ -73,19 +73,27 @@ protected:
 
     void on_power_off() override { }
 
-    void on_cycle(Fiber /*caller*/) override {
-        if constexpr (MASK & 0x01) gates_[0].y.drive((Level)(-(int)gates_[0].a.level() | (int)Level::High));
-        if constexpr (MASK & 0x02) gates_[1].y.drive((Level)(-(int)gates_[1].a.level() | (int)Level::High));
-        if constexpr (MASK & 0x04) gates_[2].y.drive((Level)(-(int)gates_[2].a.level() | (int)Level::High));
-        if constexpr (MASK & 0x08) gates_[3].y.drive((Level)(-(int)gates_[3].a.level() | (int)Level::High));
-        if constexpr (MASK & 0x10) gates_[4].y.drive((Level)(-(int)gates_[4].a.level() | (int)Level::High));
-        if constexpr (MASK & 0x20) gates_[5].y.drive((Level)(-(int)gates_[5].a.level() | (int)Level::High));
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Gate { Pin a, y; };
+    struct Pins { Gate g[6]; };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        if constexpr (MASK & 0x01) p.g[0].y.drive((Level)(-(int)p.g[0].a.level() | (int)Level::High));
+        if constexpr (MASK & 0x02) p.g[1].y.drive((Level)(-(int)p.g[1].a.level() | (int)Level::High));
+        if constexpr (MASK & 0x04) p.g[2].y.drive((Level)(-(int)p.g[2].a.level() | (int)Level::High));
+        if constexpr (MASK & 0x08) p.g[3].y.drive((Level)(-(int)p.g[3].a.level() | (int)Level::High));
+        if constexpr (MASK & 0x10) p.g[4].y.drive((Level)(-(int)p.g[4].a.level() | (int)Level::High));
+        if constexpr (MASK & 0x20) p.g[5].y.drive((Level)(-(int)p.g[5].a.level() | (int)Level::High));
     }
 
 private:
+    Pins pins_{};
 
-    struct Gate { Pin a, y; };
-    Gate gates_[6];
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

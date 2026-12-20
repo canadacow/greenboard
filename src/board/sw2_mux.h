@@ -22,14 +22,14 @@ public:
     // Wire: pb2 = input, pc[0..3] = outputs.
     void connect(Signal& pb2, Signal& pc0, Signal& pc1, Signal& pc2, Signal& pc3) {
         pb2.connect(this);
-        pb2_pin_ = pb2.pin();
-        declare_input(pb2_pin_);
+        pins_.pb2 = pb2.pin();
+        declare_input(pins_.pb2);
 
         pc_[0] = &pc0; pc_[1] = &pc1; pc_[2] = &pc2; pc_[3] = &pc3;
         for (int i = 0; i < 4; ++i) {
             pc_[i]->connect(this);
-            pc_pin_[i] = pc_[i]->pin();
-            declare_output(pc_pin_[i]);
+            pins_.pc[i] = pc_[i]->pin();
+            declare_output(pins_.pc[i]);
         }
     }
 
@@ -39,40 +39,51 @@ public:
     uint8_t value() const { return sw2_; }
 
 protected:
-    void on_power_on() override { drive(); }
+    void on_power_on() override { drive(pins_); }
     void on_power_off() override {
         for (int i = 0; i < 4; ++i)
-            pc_pin_[i].drive(Level::HiZ);
+            pins_.pc[i].drive(Level::HiZ);
     }
 
-    void on_cycle(Fiber /*caller*/) override {
-        Level cur = pb2_pin_.level();
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin pb2;
+        Pin pc[4];
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        Level cur = p.pb2.level();
         if (cur == last_pb2_) return;
         last_pb2_ = cur;
-        drive();
+        drive(p);
     }
 
 private:
-    void drive() {
-        bool pb2_high = (pb2_pin_.level() == Level::High);
+    __forceinline void drive(const Pins& p) {
+        bool pb2_high = (p.pb2.level() == Level::High);
         if (pb2_high) {
             // Sense line active: positions 1-4 -> PC0-PC3
             // ON (bit=0) -> Low, OFF (bit=1) -> High
             for (int i = 0; i < 4; ++i)
-                pc_pin_[i].drive((sw2_ & (1 << i)) ? Level::High : Level::Low);
+                p.pc[i].drive((sw2_ & (1 << i)) ? Level::High : Level::Low);
         } else {
             // U80 enabled: position 5 -> PC0, PC1-PC3 = High (pull-up)
-            pc_pin_[0].drive((sw2_ & 0x10) ? Level::High : Level::Low);
+            p.pc[0].drive((sw2_ & 0x10) ? Level::High : Level::Low);
             for (int i = 1; i < 4; ++i)
-                pc_pin_[i].drive(Level::High);
+                p.pc[i].drive(Level::High);
         }
     }
 
-    Pin pb2_pin_{};
+    Pins pins_{};
     Signal* pc_[4]{};
-    Pin pc_pin_[4]{};
     Level last_pb2_ = Level::HiZ;
     uint8_t sw2_ = 0xFF;  // all OFF by default
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

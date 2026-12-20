@@ -34,13 +34,32 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin in[8];   // A-H: pins 1-6, 11, 12
+        Pin y;       // Y: pin 8
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        // Y = ~(A & B & C & D & E & F & G & H)
+        bool all_high = true;
+        for (int i = 0; i < 8; ++i) {
+            if (p.in[i].level() != Level::High) {
+                all_high = false;
+                break;
+            }
+        }
+        p.y.drive(all_high ? Level::Low : Level::High);
+    }
 
 private:
-    void update_output();
+    Pins pins_{};
 
-    Pin inputs_[8];   // A-H: pins 1-6, 11, 12
-    Pin output_;      // Y: pin 8
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

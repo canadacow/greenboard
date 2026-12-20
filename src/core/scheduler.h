@@ -4,12 +4,16 @@
 #include "core/fiber_component.h"
 #include "core/coro_component.h"
 #include "ic/ic_8088.h"
+#include "core/cg_runtime.h"
 #include <array>
+#include <memory>
+#include <typeinfo>
 #include <cassert>
 #include <cinttypes>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <string>
 #include <tuple>
@@ -107,6 +111,17 @@ public:
                 bidir_refs_.push_back({c, &block});
         }
 
+        // Flat per-cycle view of the same blocks for evaluate(): block i
+        // contributes digit * 3^i to the permutation.
+        dir_entries_.clear();
+        {
+            uint64_t weight = 1;
+            for (auto& ref : bidir_refs_) {
+                dir_entries_.push_back({ref.block->dir_fn, ref.block->dir_ctx, weight});
+                weight *= 3;
+            }
+        }
+
         const int num_bidir = static_cast<int>(bidir_refs_.size());
 
         // Which component index owns each bidir block?
@@ -128,8 +143,80 @@ public:
         for (auto& s : perm_cache_)
             s = PermSlot{};
 
+        cg_setup();
+
         unified_resolved_ = true;
     }
+
+    // =====================================================================
+    // Compiled DAG
+    //
+    // The first time evaluate() meets a permutation it hands the plan's
+    // ordering to CgRuntime (core/cg_runtime.h), which compiles it to one
+    // straight-line function at runtime and publishes it. evaluate() then
+    // calls that function in place of walking the plan. Until the compiler
+    // returns (a second or two, once per new ordering) the plan is walked
+    // as before.
+    // =====================================================================
+
+    // Set false to never compile (A/B testing).
+    static constexpr bool kUseCompiledDag = true;
+
+private:
+    static std::string cg_type_name(const Component* c) {
+        std::string s = typeid(*c).name();   // MSVC: "class bench::IC_74S04<43>"
+        for (const char* kw : {"class ", "struct "})
+            for (size_t at; (at = s.find(kw)) != std::string::npos;)
+                s.erase(at, std::strlen(kw));
+        return s;
+    }
+
+    static void cg_virtual_thunk(Component* c, Fiber f) { c->cg_cycle(f); }
+
+    void cg_setup() {
+        eval_index_.clear();
+        for (int i = 0; i < static_cast<int>(evals_.size()); ++i)
+            eval_index_[evals_[i]] = i;
+        cg_.reset();
+#ifndef BENCH_PIN_VALIDATION
+        if (!kUseCompiledDag) {
+            spdlog::info("[CG] compiled DAG disabled (kUseCompiledDag)");
+            return;
+        }
+        std::vector<CgRuntime::Comp> comps;
+        for (auto* c : evals_) {
+            Component::CgInfo ci;
+            c->cg_describe(ci);
+            CgRuntime::Comp k;
+            k.obj = c;
+            k.name = c->name();
+            k.type = cg_type_name(c);
+            k.is_pins = ci.kind == Component::CgKind::Pins;
+            k.pins = ci.pins;
+            k.noinline = ci.noinline;
+            k.thunk = ci.direct ? ci.direct : &cg_virtual_thunk;
+            comps.push_back(std::move(k));
+        }
+        cg_ = std::make_unique<CgRuntime>();
+        cg_->start(std::move(comps));
+#endif
+    }
+
+    // Plan order as indices into evals_ (what CgRuntime works in).
+    std::vector<int> cg_order(const std::vector<Component*>& flat) const {
+        std::vector<int> order;
+        order.reserve(flat.size());
+        for (auto* c : flat) order.push_back(eval_index_.at(c));
+        return order;
+    }
+
+    // Newly compiled functions arrived: point the cached slots at them.
+    void cg_refresh_slots() {
+        for (auto& s : perm_cache_)
+            if (s.plan) s.fn = cg_->lookup(s.perm, s.plan->order_hash);
+    }
+
+public:
 
     // Dump one DOT/SVG per DAG permutation, same style as dump_cycle_dot.
     void dump_permutation_dots(const std::vector<Component*>& evals, int n) {
@@ -310,12 +397,14 @@ public:
                 _mm256_cmpgt_epi8(_mm256_loadu_si256(p), _mm256_setzero_si256())) & 0xFFFFF;
             _mm256_zeroupper();  // Clear AVX state so eval loop calls don't pay vzeroupper per-call.
         }
-        static constexpr uint64_t dir_to_digit[] = {0, 0, 1, 0, 2};  // indexed by uint8_t(BidirDir)
-        uint64_t perm = 0, mul = 1;
-        for (int i = 0; i < static_cast<int>(bidir_refs_.size()); ++i) {
-            uint8_t d = uint8_t(bidir_refs_[i].block->direction());
-            perm += dir_to_digit[d] * mul;
-            mul *= 3;
+        // BidirDir >> 1 is the digit (1, 2, 4 -> 0, 1, 2). Each term uses a
+        // precomputed weight, so the terms do not depend on each other.
+        uint64_t perm = 0;
+        {
+            const DirEntry* de = dir_entries_.data();
+            const DirEntry* const de_end = de + dir_entries_.size();
+            for (; de != de_end; ++de)
+                perm += uint64_t(uint8_t(de->fn(de->ctx)) >> 1) * de->weight;
         }
 
         // Perm -> plan cache. A single-entry cache misses constantly: the
@@ -323,18 +412,31 @@ public:
         // T-states (AD/245 directions flip per T-state), so cache the last
         // plan per hash slot. 16 direct-mapped entries capture the whole
         // rotation; misses fall through to the map.
+        if (cg_ && cg_->poll()) [[unlikely]] cg_refresh_slots();
         PermSlot& slot = perm_cache_[perm & (PERM_CACHE_SIZE - 1)];
         if (slot.flat == nullptr || slot.perm != perm) [[unlikely]] {
-            auto it = wave_plans_.find(perm);
-            if (it == wave_plans_.end()) {
-                auto plan = solve_perm(perm);
-                plan.flatten();
-                it = wave_plans_.emplace(perm, std::move(plan)).first;
-            }
+            WavePlan& plan = plan_for(perm);
             slot.perm = perm;
-            slot.flat = &it->second.flat;
+            slot.flat = &plan.flat;
+            slot.plan = &plan;
+            slot.fn = nullptr;
+            if (cg_) {
+                slot.fn = cg_->lookup(perm, plan.order_hash);
+                if (!slot.fn && !plan.cg_requested) {
+                    plan.cg_requested = true;
+                    cg_->request(perm, cg_order(plan.flat));
+                }
+            }
         }
         current_perm_ = perm;
+
+#ifndef BENCH_PIN_VALIDATION
+        // Compiled pass for this permutation, when the linked file has one.
+        if (slot.fn) {
+            slot.fn(caller);
+            return;
+        }
+#endif
 
         // Flattened eval: single contiguous array, plain index loop.
         // No double indirection through vector<vector<Component*>>.
@@ -548,6 +650,11 @@ private:
         // indirection through vector<vector<Component*>>.
         std::vector<Component*> flat;
 
+        // Compiled DAG: hash of the order, and whether it has been sent
+        // to the compiler yet.
+        uint64_t order_hash = 0;
+        bool cg_requested = false;
+
         void flatten() {
             flat.clear();
             for (auto& wave : waves)
@@ -566,8 +673,27 @@ private:
     struct PermSlot {
         uint64_t perm = 0;
         const std::vector<Component*>* flat = nullptr;
+        cg::PermFn fn = nullptr;     // compiled pass, once the compiler has returned it
+        WavePlan* plan = nullptr;
     };
     PermSlot perm_cache_[PERM_CACHE_SIZE] = {};
+
+    // Solved plan for a permutation (solving it on first use).
+    WavePlan& plan_for(uint64_t perm) {
+        auto it = wave_plans_.find(perm);
+        if (it == wave_plans_.end()) {
+            auto plan = solve_perm(perm);
+            plan.flatten();
+            const std::vector<int> order = cg_order(plan.flat);
+            plan.order_hash = CgRuntime::order_hash(order.data(), order.size());
+            it = wave_plans_.emplace(perm, std::move(plan)).first;
+        }
+        return it->second;
+    }
+
+    // Compiled DAG state (see cg_setup).
+    std::unique_ptr<CgRuntime> cg_;
+    std::unordered_map<const Component*, int> eval_index_;
 public:
     uint64_t current_perm() const { return current_perm_; }
 private:
@@ -578,6 +704,13 @@ private:
         const Component::BidirBlock* block;
     };
     std::vector<BidirRef> bidir_refs_;
+    // Built with bidir_refs_; walked every cycle by evaluate().
+    struct DirEntry {
+        Component::BidirDir (*fn)(void*);
+        void* ctx;
+        uint64_t weight;  // 3^index
+    };
+    std::vector<DirEntry> dir_entries_;
     std::vector<Component*> evals_;
     std::vector<int> bidir_comp_idx_;
 

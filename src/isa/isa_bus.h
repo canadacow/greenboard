@@ -157,6 +157,8 @@ private:
 
     // Cards that are also Components get on_cycle() dispatched from ISA_Bus::on_cycle().
     std::vector<Component*> clocked_cards_;
+
+    BENCH_CG_DIRECT(ISA_Bus)
 };
 
 } // namespace bench

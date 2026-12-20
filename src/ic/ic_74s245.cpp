@@ -63,13 +63,13 @@ void IC_74S245::install(Socket& socket) {
     if (a_asc) {
         static constexpr int ap[] = {2,3,4,5,6,7,8,9};
         static constexpr int bp[] = {18,17,16,15,14,13,12,11};
-        a_ = make_block(socket, ap, "A");
-        b_ = make_block(socket, bp, "B");
+        pins_.a = make_block(socket, ap, "A");
+        pins_.b = make_block(socket, bp, "B");
     } else {
         static constexpr int ap[] = {9,8,7,6,5,4,3,2};
         static constexpr int bp[] = {11,12,13,14,15,16,17,18};
-        a_ = make_block(socket, ap, "A");
-        b_ = make_block(socket, bp, "B");
+        pins_.a = make_block(socket, ap, "A");
+        pins_.b = make_block(socket, bp, "B");
     }
 
     // Control signals.
@@ -78,19 +78,19 @@ void IC_74S245::install(Socket& socket) {
         if (s) s->connect(this);
         return s ? s->pin() : Pin{};
     };
-    g_   = connect_pin(1);   // ~G
-    dir_ = connect_pin(19);  // DIR
+    pins_.g   = connect_pin(1);   // ~G
+    pins_.dir = connect_pin(19);  // DIR
 
     Signal* vcc = socket.pin_signal(20);
     if (vcc) vcc->connect(this);
 
-    declare_async_input(g_); declare_async_input(dir_);
+    declare_async_input(pins_.g); declare_async_input(pins_.dir);
     for (int i = 0; i < 8; ++i) {
-        Pin p{a_.base + i};
+        Pin p{pins_.a.base + i};
         declare_input(p); declare_output(p);
     }
     for (int i = 0; i < 8; ++i) {
-        Pin p{b_.base + i};
+        Pin p{pins_.b.base + i};
         declare_input(p); declare_output(p);
     }
 
@@ -101,6 +101,8 @@ void IC_74S245::install(Socket& socket) {
     // Bidir direction comes from driving_ (set by bus controller via
     // set_driving()), NOT from the DIR pin.  This ensures the DAG is
     // ordered correctly on the same eval cycle the controller acts.
+    const PinBlock<8>& a_ = pins_.a;
+    const PinBlock<8>& b_ = pins_.b;
     Pin a0{a_.base}, a1{a_.base+1}, a2{a_.base+2}, a3{a_.base+3};
     Pin a4{a_.base+4}, a5{a_.base+5}, a6{a_.base+6}, a7{a_.base+7};
     Pin b0{b_.base}, b1{b_.base+1}, b2{b_.base+2}, b3{b_.base+3};
@@ -126,26 +128,7 @@ void IC_74S245::install(Socket& socket) {
 // Direction changes take effect one eval later via the bidir lambda, matching
 // real hardware timing (8288 sets DT/~R at T1, ~DEN at T2).
 
-void IC_74S245::set_driving(Driving driving) {
-    pending_driving_ = driving;
-}
-
-void IC_74S245::on_cycle(Fiber /*caller*/) {
-    // Direction is always set externally by the bus controller (8288/8237A)
-    // via set_driving().  We never read the DIR pin -- the controller is the
-    // authority, and driving_ feeds the bidir lambda for correct DAG ordering.
-
-    Level buf[8];
-    if (driving_ == Driving::A) {
-        b_.read(buf);
-        a_.drive(buf);
-    }
-
-    if (driving_ == Driving::B) {
-        a_.read(buf);
-        b_.drive(buf);
-    }
-}
+// set_driving() is defined inline in the header.
 
 void IC_74S245::release_outputs() {
     pending_driving_ = Driving::None;
@@ -155,24 +138,24 @@ void IC_74S245::transfer(bool a_to_b) {
     Level buf[8];
     if (a_to_b) {
         driving_ = Driving::None;
-        a_.read(buf);
+        pins_.a.read(buf);
         bool all_hiz = true;
         for (int i = 0; i < 8; ++i) {
             if (buf[i] != Level::HiZ) { all_hiz = false; break; }
         }
         if (!all_hiz) {
-            b_.drive(buf);
+            pins_.b.drive(buf);
             driving_ = Driving::B;
         }
     } else {
         driving_ = Driving::None;
-        b_.read(buf);
+        pins_.b.read(buf);
         bool all_hiz = true;
         for (int i = 0; i < 8; ++i) {
             if (buf[i] != Level::HiZ) { all_hiz = false; break; }
         }
         if (!all_hiz) {
-            a_.drive(buf);
+            pins_.a.drive(buf);
             driving_ = Driving::A;
         }
     }

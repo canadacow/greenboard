@@ -51,23 +51,66 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
-private:
-    uint16_t read_address() const;
-
-    std::array<uint8_t, 5 * 8192> rom_{};  // 40KB: 5 banks x 8KB
-
-    Pin pin_a_[13];   // A0-A12 (shared, from first socket)
-    Pin pin_d_[8];    // D0-D7 (shared, from first socket)
-    Pin pin_vcc_;     // VCC
-
+public:
     struct Bank {
         Pin cs;       // ~CS from U46 decoder
     };
-    Bank banks_[5];   // 0=U29, 1=U30, 2=U31, 3=U32, 4=U33
+    struct Pins {
+        Pin a[13];    // A0-A12 (shared, from first socket)
+        Pin d[8];     // D0-D7 (shared, from first socket)
+        Bank bank[5]; // 0=U29, 1=U30, 2=U31, 3=U32, 4=U33
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        // Find active bank (at most one ~CS Low at a time)
+        int active = -1;
+        for (int b = 0; b < 5; ++b) {
+            if (p.bank[b].cs.level() == Level::Low) {
+                active = b;
+                break;
+            }
+        }
+
+        if (active >= 0) {
+            // Drive data from selected bank
+            uint16_t addr = read_address(p);
+            uint8_t data = rom_[active * 8192 + (addr & 0x1FFF)];
+            for (int i = 0; i < 8; ++i)
+                p.d[i].drive((data >> i) & 1 ? Level::High : Level::Low);
+            active_bank_ = active;
+        } else if (active_bank_ >= 0) {
+            // No bank selected -- release data bus
+            for (int i = 0; i < 8; ++i) {
+                Pin d = p.d[i];   // release() is non-const
+                d.release();
+            }
+            active_bank_ = -1;
+        }
+    }
+
+private:
+    __forceinline uint16_t read_address(const Pins& p) const {
+        uint16_t addr = 0;
+        for (int i = 0; i < 13; ++i) {
+            if (p.a[i].level() == Level::High)
+                addr |= (1 << i);
+        }
+        return addr;
+    }
+
+    std::array<uint8_t, 5 * 8192> rom_{};  // 40KB: 5 banks x 8KB
+
+    Pins pins_{};
+
+    Pin pin_vcc_;     // VCC
 
     int active_bank_ = -1;  // which bank is currently driving (-1 = none)
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

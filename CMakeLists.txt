@@ -178,6 +178,56 @@ add_executable(bench_8088 ${TEST_8088_SOURCES})
 target_include_directories(bench_8088 PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(bench_8088 PRIVATE spdlog::spdlog fmt::fmt cereal::cereal)
 
+# ---------- Compiled DAG ----------
+# The scheduler compiles each plan ordering to straight-line code at
+# runtime (src/core/cg_runtime.h): it writes a C++ file, runs this same
+# compiler on it and loads the DLL. So each executable is told where the
+# compiler environment is, which flags to use (a response file, so the DLL
+# sees the same class layouts as the executable), and where to keep what
+# it has compiled.
+if(MSVC)
+    # <VS>/VC/Tools/MSVC/<ver>/bin/Hostx64/x64/cl.exe -> <VS>/VC/Auxiliary/Build/vcvars64.bat
+    cmake_path(SET CG_VC_DIR NORMALIZE "${CMAKE_CXX_COMPILER}/../../../../../../..")
+    set(CG_VCVARS "${CG_VC_DIR}/Auxiliary/Build/vcvars64.bat")
+    if(NOT EXISTS "${CG_VCVARS}")
+        message(FATAL_ERROR "Compiled DAG: vcvars64.bat not found at ${CG_VCVARS}")
+    endif()
+
+    set(CG_FLAGS "/nologo /std:c++20 /utf-8 /EHsc /LD /arch:AVX2 /Ob3 /GS- /Gw /Gy\n")
+    string(APPEND CG_FLAGS "$<IF:$<CONFIG:Debug>,/MDd /Od /D_DEBUG,/MD /O2 /DNDEBUG>\n")
+    string(APPEND CG_FLAGS "/I\"${CMAKE_SOURCE_DIR}/src\"\n")
+    foreach(dep spdlog::spdlog fmt::fmt cereal::cereal)
+        get_target_property(dep_incs ${dep} INTERFACE_INCLUDE_DIRECTORIES)
+        foreach(inc ${dep_incs})
+            if(inc AND NOT inc MATCHES "\\$<")
+                string(APPEND CG_FLAGS "/I\"${inc}\"\n")
+            endif()
+        endforeach()
+        get_target_property(dep_defs ${dep} INTERFACE_COMPILE_DEFINITIONS)
+        foreach(def ${dep_defs})
+            if(def AND NOT def MATCHES "\\$<")
+                string(APPEND CG_FLAGS "/D${def}\n")
+            endif()
+        endforeach()
+    endforeach()
+    if(BENCH_CFG_TRACE)
+        string(APPEND CG_FLAGS "/DBENCH_CFG_TRACE=1\n")
+    endif()
+
+    foreach(tgt bench test_8088 bench_8088)
+        set(CG_RSP "${CMAKE_BINARY_DIR}/cg/${tgt}_$<CONFIG>.rsp")
+        # Chip logic that logs needs the same spdlog/fmt; cl hands .lib
+        # inputs on to the linker.
+        file(GENERATE OUTPUT "${CG_RSP}" CONTENT
+            "${CG_FLAGS}\"$<TARGET_LINKER_FILE:spdlog::spdlog>\"\n\"$<TARGET_LINKER_FILE:fmt::fmt>\"\n")
+        target_sources(${tgt} PRIVATE src/core/cg_runtime.cpp)
+        target_compile_definitions(${tgt} PRIVATE
+            CG_VCVARS="${CG_VCVARS}"
+            CG_RSP="${CG_RSP}"
+            CG_CACHE_DIR="${CMAKE_BINARY_DIR}/cg_cache/${tgt}_$<CONFIG>")
+    endforeach()
+endif()
+
 # ---------- NASM assembler for test binaries ----------
 find_program(NASM_EXECUTABLE nasm REQUIRED)
 message(STATUS "Found NASM: ${NASM_EXECUTABLE}")

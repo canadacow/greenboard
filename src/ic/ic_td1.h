@@ -36,12 +36,29 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin in;        // Pin 1: RAS
+        Pin out[3];    // Pin 8, 10, 12
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        Level in_now = p.in.level();
+        // Drive outputs with previously captured value.
+        for (auto& o : p.out) o.drive(pending_);
+        // Capture current input for next evaluation.
+        pending_ = in_now;
+    }
 
 private:
-    Pin pin_in_;        // Pin 1: RAS
-    Pin pin_out_[3];    // Pin 8, 10, 12
+    Pins pins_{};
     Level pending_ = Level::HiZ;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

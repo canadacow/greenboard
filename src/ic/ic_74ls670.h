@@ -60,22 +60,69 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin d[4];      // D0-D3: pins 15, 1, 2, 3
+        Pin q[4];      // Q0-Q3: pins 10, 9, 7, 6
+        Pin ra, rb;    // Read address: pins 4, 5
+        Pin wa, wb;    // Write address: pins 14, 13
+        Pin re;        // ~RE: pin 11
+        Pin we;        // ~WE: pin 12
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        // Write: transparent when ~WE=Low
+        if (p.we.level() == Level::Low) {
+            int wa = ((p.wb.level() == Level::High) ? 2 : 0)
+                   | ((p.wa.level() == Level::High) ? 1 : 0);
+            uint8_t data = 0;
+            for (int i = 0; i < 4; ++i) {
+                if (p.d[i].level() == Level::High)
+                    data |= (1 << i);
+            }
+            regs_[wa] = data;
+        }
+
+        // Read: outputs driven when ~RE=Low, tri-stated when High
+        if (p.re.level() == Level::Low) {
+            // 74LS670: read address has A as MSB, B as LSB (opposite of write side)
+            int ra = ((p.ra.level() == Level::High) ? 2 : 0)
+                   | ((p.rb.level() == Level::High) ? 1 : 0);
+            uint8_t data = regs_[ra];
+            // Simultaneous read/write to same address: output reflects inputs
+            if (p.we.level() == Level::Low) {
+                int wa = ((p.wb.level() == Level::High) ? 2 : 0)
+                       | ((p.wa.level() == Level::High) ? 1 : 0);
+                if (ra == wa) {
+                    data = 0;
+                    for (int i = 0; i < 4; ++i) {
+                        if (p.d[i].level() == Level::High)
+                            data |= (1 << i);
+                    }
+                }
+            }
+            for (int i = 0; i < 4; ++i)
+                p.q[i].drive((data >> i) & 1 ? Level::High : Level::Low);
+            driving_ = true;
+        } else if (driving_) {
+            for (Pin q : p.q) q.release();   // copy: release() is non-const
+            driving_ = false;
+        }
+    }
 
 private:
-    void update();
-
-    Pin pin_d_[4];     // D0-D3: pins 15, 1, 2, 3
-    Pin pin_q_[4];     // Q0-Q3: pins 10, 9, 7, 6
-    Pin pin_ra_, pin_rb_;   // Read address: pins 4, 5
-    Pin pin_wa_, pin_wb_;   // Write address: pins 14, 13
-    Pin pin_re_;       // ~RE: pin 11
-    Pin pin_we_;       // ~WE: pin 12
+    Pins pins_{};
 
     uint8_t regs_[4] = {};  // 4 x 4-bit registers
     bool async_d_ = false;
     bool driving_ = false;  // true when Q pins are actively driven (~RE=Low)
     bool dma_output_ = false;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

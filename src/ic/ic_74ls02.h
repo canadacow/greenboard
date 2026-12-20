@@ -45,15 +45,15 @@ public:
         };
 
         // NOR pinout: gates 1,2 have Y,A,B; gates 3,4 have A,B,Y
-        gates_[0].a = connect_pin(2);  gates_[0].b = connect_pin(3);  gates_[0].y = pin(1);
-        gates_[1].a = connect_pin(5);  gates_[1].b = connect_pin(6);  gates_[1].y = pin(4);
-        gates_[2].a = connect_pin(8);  gates_[2].b = connect_pin(9);  gates_[2].y = pin(10);
-        gates_[3].a = connect_pin(11); gates_[3].b = connect_pin(12); gates_[3].y = pin(13);
+        pins_.g[0].a = connect_pin(2);  pins_.g[0].b = connect_pin(3);  pins_.g[0].y = pin(1);
+        pins_.g[1].a = connect_pin(5);  pins_.g[1].b = connect_pin(6);  pins_.g[1].y = pin(4);
+        pins_.g[2].a = connect_pin(8);  pins_.g[2].b = connect_pin(9);  pins_.g[2].y = pin(10);
+        pins_.g[3].a = connect_pin(11); pins_.g[3].b = connect_pin(12); pins_.g[3].y = pin(13);
 
         Signal* vcc = socket.pin_signal(14);
         if (vcc) vcc->connect(this);
 
-        for (auto& g : gates_) {
+        for (auto& g : pins_.g) {
             declare_input(g.a);
             declare_input(g.b);
             declare_output(g.y);
@@ -61,33 +61,40 @@ public:
     }
 
 protected:
-    void on_power_on() override { eval_gates(); }
+    void on_power_on() override { eval(pins_); }
     void on_power_off() override {
-        gates_[0].y.release(); gates_[1].y.release();
-        gates_[2].y.release(); gates_[3].y.release();
+        pins_.g[0].y.release(); pins_.g[1].y.release();
+        pins_.g[2].y.release(); pins_.g[3].y.release();
     }
 
     void on_cycle(Fiber /*caller*/) override {
         // Two passes: gate outputs may feed other gates within the same IC
         // (e.g. U27: gate 4 output -> gate 1 input).
-        eval_gates();
+        eval(pins_);
+    }
+
+public:
+    struct Gate { Pin a, b, y; };
+    struct Pins { Gate g[4]; };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        p.g[0].y.drive(nor(p.g[0].a, p.g[0].b));
+        p.g[1].y.drive(nor(p.g[1].a, p.g[1].b));
+        p.g[2].y.drive(nor(p.g[2].a, p.g[2].b));
+        p.g[3].y.drive(nor(p.g[3].a, p.g[3].b));
     }
 
 private:
-    static Level nor(Pin& a, Pin& b) {
+    static Level nor(const Pin& a, const Pin& b) {
         int8_t m = std::max((int8_t)a.level(), (int8_t)b.level());
         return (Level)(-m | 1);
     }
 
-    void eval_gates() {
-        gates_[0].y.drive(nor(gates_[0].a, gates_[0].b));
-        gates_[1].y.drive(nor(gates_[1].a, gates_[1].b));
-        gates_[2].y.drive(nor(gates_[2].a, gates_[2].b));
-        gates_[3].y.drive(nor(gates_[3].a, gates_[3].b));
-    }
+    Pins pins_{};
 
-    struct Gate { Pin a, b, y; };
-    Gate gates_[4];
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

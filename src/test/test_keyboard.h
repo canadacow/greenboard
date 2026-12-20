@@ -77,6 +77,8 @@ private:
 
     static const uint8_t ascii_to_make_[128];
     static const bool    ascii_needs_shift_[128];
+
+    BENCH_CG_DIRECT(TestKeyboard)
 };
 
 } // namespace bench

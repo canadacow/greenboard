@@ -49,19 +49,73 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct FFPins {
+        Pin clr, d, clk, pre, q, nq;
+    };
+    struct Pins { FFPins ff[2]; };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        for (int i = 0; i < 2; ++i)
+            update_ff(p.ff[i], ff_[i]);
+    }
 
 private:
-    void update_ff(int i);
-    void drive_ff(int i);
-
+    // Flip-flop state (pins live in Pins).
     struct FF {
-        Pin clr, d, clk, pre, q, nq;
         bool q_state = false;
         Level clk_prev = Level::HiZ;
     };
+
+    static __forceinline void update_ff(const FFPins& f, FF& s) {
+        bool clr = f.clr.level() == Level::Low;
+        bool pre = f.pre.level() == Level::Low;
+
+        if (clr && pre) {
+            // Both asserted: Q=H, ~Q=H (indeterminate)
+            s.q_state = true;
+            f.q.drive(Level::High);
+            f.nq.drive(Level::High);
+            s.clk_prev = f.clk.level();
+        } else if (clr) {
+            s.q_state = false;
+            drive_ff(f, s);
+            s.clk_prev = f.clk.level();
+        } else if (pre) {
+            s.q_state = true;
+            drive_ff(f, s);
+            s.clk_prev = f.clk.level();
+        } else {
+            // Latch D when CLK is High.
+            // The real 74S74 is edge-triggered, but in this architecture CLK
+            // is never driven by the 8284A (each evaluate() = one implicit tick).
+            // Signals derived from CLK (e.g. nclk88) are held constant, so edge
+            // detection never fires.  Transparent-latch on CLK High matches the
+            // 74S175 approach used elsewhere.
+            Level clk_now = f.clk.level();
+            if (clk_now == Level::High) {
+                s.q_state = f.d.level() == Level::High;
+            }
+            s.clk_prev = clk_now;
+            drive_ff(f, s);
+        }
+
+    }
+
+    static __forceinline void drive_ff(const FFPins& f, const FF& s) {
+        f.q.drive(s.q_state ? Level::High : Level::Low);
+        f.nq.drive(s.q_state ? Level::Low : Level::High);
+    }
+
+    Pins pins_{};
     FF ff_[2];
     bool async_clk_ = false;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

@@ -49,23 +49,23 @@ public:
         };
 
         if constexpr (MASK & 0x01) {
-            a1_ = connect_pin(1);
-            b1_ = connect_pin(2);
-            c1_ = connect_pin(4);
-            d1_ = connect_pin(5);
-            y1_ = pin(6);
-            declare_input(a1_); declare_input(b1_); declare_input(c1_); declare_input(d1_);
-            declare_output(y1_);
+            pins_.a1 = connect_pin(1);
+            pins_.b1 = connect_pin(2);
+            pins_.c1 = connect_pin(4);
+            pins_.d1 = connect_pin(5);
+            pins_.y1 = pin(6);
+            declare_input(pins_.a1); declare_input(pins_.b1); declare_input(pins_.c1); declare_input(pins_.d1);
+            declare_output(pins_.y1);
         }
 
         if constexpr (MASK & 0x02) {
-            a2_ = connect_pin(9);
-            b2_ = connect_pin(10);
-            c2_ = connect_pin(12);
-            d2_ = connect_pin(13);
-            y2_ = pin(8);
-            declare_input(a2_); declare_input(b2_); declare_input(c2_); declare_input(d2_);
-            declare_output(y2_);
+            pins_.a2 = connect_pin(9);
+            pins_.b2 = connect_pin(10);
+            pins_.c2 = connect_pin(12);
+            pins_.d2 = connect_pin(13);
+            pins_.y2 = pin(8);
+            declare_input(pins_.a2); declare_input(pins_.b2); declare_input(pins_.c2); declare_input(pins_.d2);
+            declare_output(pins_.y2);
         }
 
         // VCC
@@ -74,30 +74,39 @@ public:
     }
 
 protected:
-    void on_power_on() override { update_outputs(); }
+    void on_power_on() override { eval(pins_); }
 
     void on_power_off() override {
-        if constexpr (MASK & 0x01) y1_.release();
-        if constexpr (MASK & 0x02) y2_.release();
+        if constexpr (MASK & 0x01) pins_.y1.release();
+        if constexpr (MASK & 0x02) pins_.y2.release();
     }
 
-    void on_cycle(Fiber /*caller*/) override { update_outputs(); }
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
-private:
-    void update_outputs() {
+public:
+    struct Pins {
+        Pin a1, b1, c1, d1, y1;
+        Pin a2, b2, c2, d2, y2;
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
         // NAND: output Low only when all inputs High(1). Sum == 4 iff all High.
         if constexpr (MASK & 0x01) {
-            int8_t sum = a1_.level() + b1_.level() + c1_.level() + d1_.level();
-            y1_.drive(sum == 4 ? Level::Low : Level::High);
+            int8_t sum = p.a1.level() + p.b1.level() + p.c1.level() + p.d1.level();
+            p.y1.drive(sum == 4 ? Level::Low : Level::High);
         }
         if constexpr (MASK & 0x02) {
-            int8_t sum = a2_.level() + b2_.level() + c2_.level() + d2_.level();
-            y2_.drive(sum == 4 ? Level::Low : Level::High);
+            int8_t sum = p.a2.level() + p.b2.level() + p.c2.level() + p.d2.level();
+            p.y2.drive(sum == 4 ? Level::Low : Level::High);
         }
     }
 
-    Pin a1_, b1_, c1_, d1_, y1_;
-    Pin a2_, b2_, c2_, d2_, y2_;
+private:
+    Pins pins_{};
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

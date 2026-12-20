@@ -16,17 +16,17 @@ void IC_TD1::install(Socket& socket) {
         return s ? s->pin() : Pin{};
     };
 
-    pin_in_    = connect_pin(1);   // RAS
-    pin_out_[0] = pin(8);          // N-000258
-    pin_out_[1] = pin(10);         // ADDR_SEL
-    pin_out_[2] = pin(12);         // N-000253
+    pins_.in     = connect_pin(1);   // RAS
+    pins_.out[0] = pin(8);           // N-000258
+    pins_.out[1] = pin(10);          // ADDR_SEL
+    pins_.out[2] = pin(12);          // N-000253
 
     // VCC
     Signal* vcc = socket.pin_signal(14);
     if (vcc) vcc->connect(this);
 
-    declare_async_input(pin_in_);   // TD1 is a delay line: reads previous cycle's RAS
-    for (auto& p : pin_out_) declare_output(p);
+    declare_async_input(pins_.in);   // TD1 is a delay line: reads previous cycle's RAS
+    for (auto& p : pins_.out) declare_output(p);
 }
 
 void IC_TD1::connect_clk(Signal& clk) {
@@ -36,20 +36,12 @@ void IC_TD1::connect_clk(Signal& clk) {
 
 void IC_TD1::on_power_on() {
     pending_ = Level::HiZ;
-    for (auto& p : pin_out_) p.drive(Level::HiZ);
+    for (auto& p : pins_.out) p.drive(Level::HiZ);
 }
 
 void IC_TD1::on_power_off() {
     pending_ = Level::HiZ;
-    for (auto& p : pin_out_) p.release();
-}
-
-void IC_TD1::on_cycle(Fiber /*caller*/) {
-    Level in_now = pin_in_.level();
-    // Drive outputs with previously captured value.
-    for (auto& p : pin_out_) p.drive(pending_);
-    // Capture current input for next evaluation.
-    pending_ = in_now;
+    for (auto& p : pins_.out) p.release();
 }
 
 } // namespace bench

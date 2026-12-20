@@ -1,6 +1,7 @@
 #pragma once
 #include "core/callback_component.h"
 #include "board/socket.h"
+#include <initializer_list>
 
 namespace bench {
 
@@ -28,19 +29,64 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
-private:
+public:
     struct Gate {
         Pin a, b, y;
     };
-    Gate gates_[4];
+    struct Pins {
+        Gate gates[4];
+        Pin ras;
+        Pin addr_sel;
+    };
 
-    Pin ras_pin_;
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        // Gate 2 first (drives RAS)
+        {
+            auto& g = p.gates[1];
+            Level a = g.a.level(), b = g.b.level();
+            // Bitwise &, not &&: no branch on live signal values.
+            bool both = (a == Level::High) & (b == Level::High);
+            Level y = both ? Level::Low : Level::High;
+            g.y.drive(y);
+        }
+
+        // Gate 3: virtual TD1 -- use delayed RAS, not pin inputs.
+        // Skip the update when gate 2 inputs are HiZ -- that indicates a
+        // spurious re-evaluation from a bidir release-and-re-drive glitch,
+        // not a real memory command.  Advancing td1_pending_ in that case
+        // would collapse the row/column split into a single eval.
+        {
+            Level ras_now = p.gates[1].y.level();
+            Level g2a = p.gates[1].a.level();
+            Level g2b = p.gates[1].b.level();
+            if (g2a != Level::HiZ && g2b != Level::HiZ) {
+                if (p.addr_sel.idx != 0)
+                    p.addr_sel.drive(td1_pending_);
+                Level out = (td1_pending_ == Level::High) ? Level::Low : Level::High;
+                p.gates[2].y.drive(out);
+                td1_pending_ = ras_now;
+            }
+        }
+
+        // Gates 1 and 4
+        for (int i : {0, 3}) {
+            auto& g = p.gates[i];
+            bool both = (g.a.level() == Level::High) & (g.b.level() == Level::High);
+            g.y.drive(both ? Level::Low : Level::High);
+        }
+    }
+
+private:
+    Pins pins_{};
 
     // Virtual TD1: previous RAS value used for gate 3 and ADDR_SEL
     Level td1_pending_ = Level::HiZ;
-    Pin addr_sel_pin_;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

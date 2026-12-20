@@ -17,32 +17,32 @@ void IC_74S00_U81::install(Socket& socket) {
     };
 
     // Gate 1: pins 1,2 -> 3
-    gates_[0].a = connect_pin(1);
-    gates_[0].b = connect_pin(2);   // RAS (input)
-    gates_[0].y = pin(3);
+    pins_.gates[0].a = connect_pin(1);
+    pins_.gates[0].b = connect_pin(2);   // RAS (input)
+    pins_.gates[0].y = pin(3);
 
     // Gate 2: pins 4,5 -> 6
-    gates_[1].a = connect_pin(4);
-    gates_[1].b = connect_pin(5);
-    gates_[1].y = pin(6);           // RAS (output)
+    pins_.gates[1].a = connect_pin(4);
+    pins_.gates[1].b = connect_pin(5);
+    pins_.gates[1].y = pin(6);           // RAS (output)
 
     // Gate 3: pins 9,10 -> 8   (~CAS output)
     // Physical pin inputs ignored -- gate 3 uses virtual TD1 (delayed RAS).
-    gates_[2].a = connect_pin(9);
-    gates_[2].b = connect_pin(10);
-    gates_[2].y = pin(8);
+    pins_.gates[2].a = connect_pin(9);
+    pins_.gates[2].b = connect_pin(10);
+    pins_.gates[2].y = pin(8);
 
     // Gate 4: pins 12,13 -> 11
-    gates_[3].a = connect_pin(12);
-    gates_[3].b = connect_pin(13);
-    gates_[3].y = pin(11);
+    pins_.gates[3].a = connect_pin(12);
+    pins_.gates[3].b = connect_pin(13);
+    pins_.gates[3].y = pin(11);
 
     // VCC
     Signal* vcc = socket.pin_signal(14);
     if (vcc) vcc->connect(this);
 
     // Pin directions
-    for (auto& g : gates_) {
+    for (auto& g : pins_.gates) {
         declare_input(g.a);
         declare_input(g.b);
         declare_output(g.y);
@@ -50,14 +50,14 @@ void IC_74S00_U81::install(Socket& socket) {
 }
 
 void IC_74S00_U81::connect_addr_sel(Signal& addr_sel) {
-    addr_sel_pin_ = addr_sel.pin();
-    declare_output(addr_sel_pin_);
+    pins_.addr_sel = addr_sel.pin();
+    declare_output(pins_.addr_sel);
 }
 
 void IC_74S00_U81::on_power_on() {
     td1_pending_ = Level::HiZ;
-    if (addr_sel_pin_.idx != 0) addr_sel_pin_.drive(Level::HiZ);
-    for (auto& g : gates_) {
+    if (pins_.addr_sel.idx != 0) pins_.addr_sel.drive(Level::HiZ);
+    for (auto& g : pins_.gates) {
         bool both = g.a.level() == Level::High && g.b.level() == Level::High;
         g.y.drive(both ? Level::Low : Level::High);
     }
@@ -65,45 +65,9 @@ void IC_74S00_U81::on_power_on() {
 
 void IC_74S00_U81::on_power_off() {
     td1_pending_ = Level::HiZ;
-    if (addr_sel_pin_.idx != 0) addr_sel_pin_.release();
-    for (auto& g : gates_)
+    if (pins_.addr_sel.idx != 0) pins_.addr_sel.release();
+    for (auto& g : pins_.gates)
         g.y.release();
-}
-
-void IC_74S00_U81::on_cycle(Fiber /*caller*/) {
-    // Gate 2 first (drives RAS)
-    {
-        auto& g = gates_[1];
-        Level a = g.a.level(), b = g.b.level();
-        bool both = a == Level::High && b == Level::High;
-        Level y = both ? Level::Low : Level::High;
-        g.y.drive(y);
-    }
-
-    // Gate 3: virtual TD1 -- use delayed RAS, not pin inputs.
-    // Skip the update when gate 2 inputs are HiZ -- that indicates a
-    // spurious re-evaluation from a bidir release-and-re-drive glitch,
-    // not a real memory command.  Advancing td1_pending_ in that case
-    // would collapse the row/column split into a single eval.
-    {
-        Level ras_now = gates_[1].y.level();
-        Level g2a = gates_[1].a.level();
-        Level g2b = gates_[1].b.level();
-        if (g2a != Level::HiZ && g2b != Level::HiZ) {
-            if (addr_sel_pin_.idx != 0)
-                addr_sel_pin_.drive(td1_pending_);
-            Level out = (td1_pending_ == Level::High) ? Level::Low : Level::High;
-            gates_[2].y.drive(out);
-            td1_pending_ = ras_now;
-        }
-    }
-
-    // Gates 1 and 4
-    for (int i : {0, 3}) {
-        auto& g = gates_[i];
-        bool both = g.a.level() == Level::High && g.b.level() == Level::High;
-        g.y.drive(both ? Level::Low : Level::High);
-    }
 }
 
 } // namespace bench

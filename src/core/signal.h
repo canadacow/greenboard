@@ -16,7 +16,13 @@ class Scheduler;
 // construction. drive() writes directly, level() reads directly.
 struct SignalPool {
     static constexpr int MAX_SIGNALS = 512;
+#ifdef BENCH_CG_DLL
+    // Inside a compiled-DAG DLL (core/cg_runtime.h) the pool lives in the
+    // host executable; cg_init points this at it.
+    static inline Level* levels = nullptr;
+#else
     alignas(64) static Level levels[MAX_SIGNALS];
+#endif
     static const char* names[MAX_SIGNALS];
     static int count;
 
@@ -78,7 +84,7 @@ struct Pin {
 #endif
         return SignalPool::levels[idx];
     }
-    void drive(Level lvl) {
+    void drive(Level lvl) const {
 #ifdef BENCH_PIN_VALIDATION
         SignalPool::check_write(idx, lvl);
 #endif
@@ -95,7 +101,7 @@ template<int N>
 struct PinBlock {
     int base = 0;
 
-    void drive(const Level* src) {
+    void drive(const Level* src) const {
 #ifdef BENCH_PIN_VALIDATION
         for (int i = 0; i < N; ++i) SignalPool::check_write(base + i, src[i]);
 #endif
@@ -107,7 +113,7 @@ struct PinBlock {
 #endif
         std::memcpy(dst, &SignalPool::levels[base], N);
     }
-    void fill(Level lvl) {
+    void fill(Level lvl) const {
 #ifdef BENCH_PIN_VALIDATION
         for (int i = 0; i < N; ++i) SignalPool::check_write(base + i, lvl);
 #endif
@@ -122,7 +128,7 @@ struct PinBlock {
 #endif
         return SignalPool::levels[base + i];
     }
-    void drive(int i, Level lvl) {
+    void drive(int i, Level lvl) const {
 #ifdef BENCH_PIN_VALIDATION
         SignalPool::check_write(base + i, lvl);
 #endif

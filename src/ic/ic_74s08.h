@@ -53,42 +53,42 @@ public:
         };
 
         // Gate 1: pins 1,2 -> 3
-        a_[0] = connect_pin(1);
-        b_[0] = connect_pin(2);
-        y_[0] = pin(3);
+        pins_.a[0] = connect_pin(1);
+        pins_.b[0] = connect_pin(2);
+        pins_.y[0] = pin(3);
 
         // Gate 2: pins 4,5 -> 6
-        a_[1] = connect_pin(4);
-        b_[1] = connect_pin(5);
-        y_[1] = pin(6);
+        pins_.a[1] = connect_pin(4);
+        pins_.b[1] = connect_pin(5);
+        pins_.y[1] = pin(6);
 
         // Gate 3: pins 9,10 -> 8
-        a_[2] = connect_pin(9);
-        b_[2] = connect_pin(10);
-        y_[2] = pin(8);
+        pins_.a[2] = connect_pin(9);
+        pins_.b[2] = connect_pin(10);
+        pins_.y[2] = pin(8);
 
         // Gate 4: pins 12,13 -> 11
-        a_[3] = connect_pin(12);
-        b_[3] = connect_pin(13);
-        y_[3] = pin(11);
+        pins_.a[3] = connect_pin(12);
+        pins_.b[3] = connect_pin(13);
+        pins_.y[3] = pin(11);
 
         for (int i = 0; i < 4; ++i) {
-            declare_input(a_[i]);
-            declare_input(b_[i]);
-            declare_output(y_[i]);
+            declare_input(pins_.a[i]);
+            declare_input(pins_.b[i]);
+            declare_output(pins_.y[i]);
         }
 
         // Require all 4 output slots contiguous.
         {
-            int y0 = y_[0].idx;
+            int y0 = pins_.y[0].idx;
             for (int i = 1; i < 4; ++i) {
-                if (y_[i].idx != y0 + i) {
+                if (pins_.y[i].idx != y0 + i) {
                     spdlog::critical("[{}] output pins not contiguous: gate {} idx {} != {} + {}",
-                                     name(), i, y_[i].idx, y0, i);
+                                     name(), i, pins_.y[i].idx, y0, i);
                     std::_Exit(1);
                 }
             }
-            out_.base = y0;
+            pins_.out.base = y0;
         }
 
         Signal* vcc = socket.pin_signal(14);
@@ -96,11 +96,38 @@ public:
     }
 
 protected:
-    void on_power_on() override { update_outputs(); }
+    void on_power_on() override { eval(pins_); }
 
-    void on_power_off() override { out_.release(); }
+    void on_power_off() override { pins_.out.release(); }
 
-    void on_cycle(Fiber /*caller*/) override { update_outputs(); }
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    // y[] is install-time only (direction declarations and the contiguity
+    // check); eval drives the outputs through the out block.
+    struct Pins {
+        Pin a[4], b[4], y[4];
+        PinBlock<4> out;
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        Level r[4];
+        if constexpr (SHARED_B) {
+            Level b = p.b[0].level();
+            r[0] = gate_eval<M0>(p.a[0].level(), b);
+            r[1] = gate_eval<M1>(p.a[1].level(), b);
+            r[2] = gate_eval<M2>(p.a[2].level(), b);
+            r[3] = gate_eval<M3>(p.a[3].level(), b);
+        } else {
+            r[0] = gate_eval<M0>(p.a[0].level(), p.b[0].level());
+            r[1] = gate_eval<M1>(p.a[1].level(), p.b[1].level());
+            r[2] = gate_eval<M2>(p.a[2].level(), p.b[2].level());
+            r[3] = gate_eval<M3>(p.a[3].level(), p.b[3].level());
+        }
+        p.out.drive(r);
+    }
 
 private:
     template<uint8_t MODE>
@@ -111,25 +138,9 @@ private:
         else return std::min(a, b);
     }
 
-    void update_outputs() {
-        Level r[4];
-        if constexpr (SHARED_B) {
-            Level b = b_[0].level();
-            r[0] = gate_eval<M0>(a_[0].level(), b);
-            r[1] = gate_eval<M1>(a_[1].level(), b);
-            r[2] = gate_eval<M2>(a_[2].level(), b);
-            r[3] = gate_eval<M3>(a_[3].level(), b);
-        } else {
-            r[0] = gate_eval<M0>(a_[0].level(), b_[0].level());
-            r[1] = gate_eval<M1>(a_[1].level(), b_[1].level());
-            r[2] = gate_eval<M2>(a_[2].level(), b_[2].level());
-            r[3] = gate_eval<M3>(a_[3].level(), b_[3].level());
-        }
-        out_.drive(r);
-    }
+    Pins pins_{};
 
-    Pin a_[4], b_[4], y_[4];
-    PinBlock<4> out_;
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

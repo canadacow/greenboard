@@ -17,20 +17,20 @@ void IC_74S74::install(Socket& socket) {
     };
 
     // FF1
-    ff_[0].clr = connect_pin(1);
-    ff_[0].d   = connect_pin(2);
-    ff_[0].clk = connect_pin(3);
-    ff_[0].pre = connect_pin(4);
-    ff_[0].q   = pin(5);
-    ff_[0].nq  = pin(6);
+    pins_.ff[0].clr = connect_pin(1);
+    pins_.ff[0].d   = connect_pin(2);
+    pins_.ff[0].clk = connect_pin(3);
+    pins_.ff[0].pre = connect_pin(4);
+    pins_.ff[0].q   = pin(5);
+    pins_.ff[0].nq  = pin(6);
 
     // FF2
-    ff_[1].clr = connect_pin(13);
-    ff_[1].d   = connect_pin(12);
-    ff_[1].clk = connect_pin(11);
-    ff_[1].pre = connect_pin(10);
-    ff_[1].q   = pin(9);
-    ff_[1].nq  = pin(8);
+    pins_.ff[1].clr = connect_pin(13);
+    pins_.ff[1].d   = connect_pin(12);
+    pins_.ff[1].clk = connect_pin(11);
+    pins_.ff[1].pre = connect_pin(10);
+    pins_.ff[1].q   = pin(9);
+    pins_.ff[1].nq  = pin(8);
 
     // VCC
     Signal* vcc = socket.pin_signal(14);
@@ -39,7 +39,7 @@ void IC_74S74::install(Socket& socket) {
     // D pins are async: sampled on CLK edge only, not combinational.
     // CLK is sync by default but can be made async to break registered
     // feedback cycles (e.g. U82 where CLK comes from downstream of Q).
-    for (auto& f : ff_) {
+    for (auto& f : pins_.ff) {
         declare_input(f.clr);
         declare_async_input(f.d);
         if (async_clk_)
@@ -53,62 +53,14 @@ void IC_74S74::install(Socket& socket) {
 }
 
 void IC_74S74::on_power_on() {
-    for (int i = 0; i < 2; ++i)
-        update_ff(i);
+    eval(pins_);
 }
 
 void IC_74S74::on_power_off() {
-    for (auto& f : ff_) {
+    for (auto& f : pins_.ff) {
         f.q.release();
         f.nq.release();
     }
-}
-
-void IC_74S74::on_cycle(Fiber /*caller*/) {
-    for (int i = 0; i < 2; ++i)
-        update_ff(i);
-}
-
-void IC_74S74::update_ff(int i) {
-    auto& f = ff_[i];
-    bool clr = f.clr.level() == Level::Low;
-    bool pre = f.pre.level() == Level::Low;
-
-    if (clr && pre) {
-        // Both asserted: Q=H, ~Q=H (indeterminate)
-        f.q_state = true;
-        f.q.drive(Level::High);
-        f.nq.drive(Level::High);
-        f.clk_prev = f.clk.level();
-    } else if (clr) {
-        f.q_state = false;
-        drive_ff(i);
-        f.clk_prev = f.clk.level();
-    } else if (pre) {
-        f.q_state = true;
-        drive_ff(i);
-        f.clk_prev = f.clk.level();
-    } else {
-        // Latch D when CLK is High.
-        // The real 74S74 is edge-triggered, but in this architecture CLK
-        // is never driven by the 8284A (each evaluate() = one implicit tick).
-        // Signals derived from CLK (e.g. nclk88) are held constant, so edge
-        // detection never fires.  Transparent-latch on CLK High matches the
-        // 74S175 approach used elsewhere.
-        Level clk_now = f.clk.level();
-        if (clk_now == Level::High) {
-            f.q_state = f.d.level() == Level::High;
-        }
-        f.clk_prev = clk_now;
-        drive_ff(i);
-    }
-
-}
-
-void IC_74S74::drive_ff(int i) {
-    auto& f = ff_[i];
-    f.q.drive(f.q_state ? Level::High : Level::Low);
-    f.nq.drive(f.q_state ? Level::Low : Level::High);
 }
 
 } // namespace bench

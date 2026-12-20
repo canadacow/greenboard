@@ -1,6 +1,8 @@
 #pragma once
 #include "core/callback_component.h"
 #include "board/socket.h"
+#include <cstring>
+#include <spdlog/spdlog.h>
 
 namespace bench {
 
@@ -55,62 +57,114 @@ public:
         };
 
         // Enable pins
-        pin_g1_ = connect_pin(1);   // ~1G (group 1 enable, active low)
-        pin_g2_ = connect_pin(19);  // ~2G (group 2 enable, active low)
+        pins_.g1 = connect_pin(1);   // ~1G (group 1 enable, active low)
+        pins_.g2 = connect_pin(19);  // ~2G (group 2 enable, active low)
 
         // Group 1: inputs (2,4,6,8) -> outputs (18,16,14,12)
-        grp1_[0].a = connect_pin(2);  grp1_[0].y = pin(18);  // 1A1 -> 1Y1
-        grp1_[1].a = connect_pin(4);  grp1_[1].y = pin(16);  // 1A2 -> 1Y2
-        grp1_[2].a = connect_pin(6);  grp1_[2].y = pin(14);  // 1A3 -> 1Y3
-        grp1_[3].a = connect_pin(8);  grp1_[3].y = pin(12);  // 1A4 -> 1Y4
+        pins_.grp1[0].a = connect_pin(2);  pins_.grp1[0].y = pin(18);  // 1A1 -> 1Y1
+        pins_.grp1[1].a = connect_pin(4);  pins_.grp1[1].y = pin(16);  // 1A2 -> 1Y2
+        pins_.grp1[2].a = connect_pin(6);  pins_.grp1[2].y = pin(14);  // 1A3 -> 1Y3
+        pins_.grp1[3].a = connect_pin(8);  pins_.grp1[3].y = pin(12);  // 1A4 -> 1Y4
 
         // Group 2: inputs (11,13,15,17) -> outputs (9,7,5,3)
-        grp2_[0].a = connect_pin(11); grp2_[0].y = pin(9);   // 2A1 -> 2Y1
-        grp2_[1].a = connect_pin(13); grp2_[1].y = pin(7);   // 2A2 -> 2Y2
-        grp2_[2].a = connect_pin(15); grp2_[2].y = pin(5);   // 2A3 -> 2Y3
-        grp2_[3].a = connect_pin(17); grp2_[3].y = pin(3);   // 2A4 -> 2Y4
+        pins_.grp2[0].a = connect_pin(11); pins_.grp2[0].y = pin(9);   // 2A1 -> 2Y1
+        pins_.grp2[1].a = connect_pin(13); pins_.grp2[1].y = pin(7);   // 2A2 -> 2Y2
+        pins_.grp2[2].a = connect_pin(15); pins_.grp2[2].y = pin(5);   // 2A3 -> 2Y3
+        pins_.grp2[3].a = connect_pin(17); pins_.grp2[3].y = pin(3);   // 2A4 -> 2Y4
 
         // VCC
         Signal* vcc = socket.pin_signal(20);
         if (vcc) vcc->connect(this);
 
         // ~G1 and ~G2 feed bidir lambdas (sampled at permutation time), async.
-        declare_input(pin_g1_);
-        declare_input(pin_g2_);
-        for (auto& b : grp1_) { declare_input(b.a); declare_input(b.y); declare_output(b.y); }
-        for (auto& b : grp2_) { declare_input(b.a); declare_input(b.y); declare_output(b.y); }
+        declare_input(pins_.g1);
+        declare_input(pins_.g2);
+        for (auto& b : pins_.grp1) { declare_input(b.a); declare_input(b.y); declare_output(b.y); }
+        for (auto& b : pins_.grp2) { declare_input(b.a); declare_input(b.y); declare_output(b.y); }
+
+        // Where a group's four inputs and four outputs each sit in
+        // consecutive pool slots, move the group as one 32-bit word.
+        pins_.blk1 = contiguous(pins_.grp1) ? 1 : 0;
+        pins_.blk2 = contiguous(pins_.grp2) ? 1 : 0;
+        spdlog::info("[{}] block access: group 1 {}, group 2 {}", socket.ref(),
+                     pins_.blk1 ? "yes" : "no", pins_.blk2 ? "yes" : "no");
     }
 
 protected:
     void on_power_on() override { }
     void on_power_off() override { }
 
-    void on_cycle(Fiber /*caller*/) override {
-        if (pin_g1_.level() == Level::Low) {
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Buffer {
+        Pin a, y;    // input, output
+    };
+
+    struct Pins {
+        int blk1, blk2;   // nonzero: group moves as one 32-bit word (set at install)
+        Buffer grp1[4];   // group 1: pins 2->18, 4->16, 6->14, 8->12
+        Buffer grp2[4];   // group 2: pins 11->9, 13->7, 15->5, 17->3
+        Pin g1;           // ~1G (pin 1)
+        Pin g2;           // ~2G (pin 19)
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        if (p.g1.level() == Level::Low) {
+            if (p.blk1) buffer4(p.grp1[0].a.idx, p.grp1[0].y.idx);
+            else {
             int8_t v;
-            v = (int8_t)grp1_[0].a.level(); grp1_[0].y.drive((Level)(v | (v - 1)));
-            v = (int8_t)grp1_[1].a.level(); grp1_[1].y.drive((Level)(v | (v - 1)));
-            v = (int8_t)grp1_[2].a.level(); grp1_[2].y.drive((Level)(v | (v - 1)));
-            v = (int8_t)grp1_[3].a.level(); grp1_[3].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp1[0].a.level(); p.grp1[0].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp1[1].a.level(); p.grp1[1].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp1[2].a.level(); p.grp1[2].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp1[3].a.level(); p.grp1[3].y.drive((Level)(v | (v - 1)));
+            }
         }
-        if (pin_g2_.level() == Level::Low) {
+        if (p.g2.level() == Level::Low) {
+            if (p.blk2) buffer4(p.grp2[0].a.idx, p.grp2[0].y.idx);
+            else {
             int8_t v;
-            v = (int8_t)grp2_[0].a.level(); grp2_[0].y.drive((Level)(v | (v - 1)));
-            v = (int8_t)grp2_[1].a.level(); grp2_[1].y.drive((Level)(v | (v - 1)));
-            v = (int8_t)grp2_[2].a.level(); grp2_[2].y.drive((Level)(v | (v - 1)));
-            v = (int8_t)grp2_[3].a.level(); grp2_[3].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp2[0].a.level(); p.grp2[0].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp2[1].a.level(); p.grp2[1].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp2[2].a.level(); p.grp2[2].y.drive((Level)(v | (v - 1)));
+            v = (int8_t)p.grp2[3].a.level(); p.grp2[3].y.drive((Level)(v | (v - 1)));
+            }
         }
     }
 
 private:
 
-    struct Buffer {
-        Pin a, y;    // input, output
-    };
-    Buffer grp1_[4];  // group 1: pins 2->18, 4->16, 6->14, 8->12
-    Buffer grp2_[4];  // group 2: pins 11->9, 13->7, 15->5, 17->3
-    Pin pin_g1_;      // ~1G (pin 1)
-    Pin pin_g2_;      // ~2G (pin 19)
+    // True when a[0..3] and y[0..3] are each four consecutive real slots.
+    static bool contiguous(const Buffer (&g)[4]) {
+        if (g[0].a.idx == 0 || g[0].y.idx == 0) return false;
+        for (int i = 1; i < 4; ++i)
+            if (g[i].a.idx != g[0].a.idx + i || g[i].y.idx != g[0].y.idx + i)
+                return false;
+        return true;
+    }
+
+    // Four buffers at once. Per byte this is the same level | (level - 1):
+    // High (0x01) stays High, Low (0xFF) and HiZ (0x00) become Low (0xFF).
+    static void buffer4(int a_base, int y_base) {
+#ifdef BENCH_PIN_VALIDATION
+        for (int i = 0; i < 4; ++i) SignalPool::check_read(a_base + i);
+#endif
+        uint32_t v;
+        std::memcpy(&v, &SignalPool::levels[a_base], 4);
+        const uint32_t high = v & ~(v >> 1) & 0x01010101u;   // 1 where byte == 0x01
+        const uint32_t out = high | ((high ^ 0x01010101u) * 0xFFu);
+#ifdef BENCH_PIN_VALIDATION
+        for (int i = 0; i < 4; ++i)
+            SignalPool::check_write(y_base + i, Level(int8_t(out >> (8 * i))));
+#endif
+        std::memcpy(&SignalPool::levels[y_base], &out, 4);
+    }
+
+    Pins pins_{};
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

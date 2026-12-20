@@ -25,13 +25,13 @@ public:
     // Wire: pb7 = select input, pa[0..7] = outputs.
     void connect(Signal& pb7, Signal* pa[8]) {
         pb7.connect(this);
-        pb7_pin_ = pb7.pin();
-        declare_input(pb7_pin_);
+        pins_.pb7 = pb7.pin();
+        declare_input(pins_.pb7);
 
         for (int i = 0; i < 8; ++i) {
             pa[i]->connect(this);
-            pa_pin_[i] = pa[i]->pin();
-            declare_output(pa_pin_[i]);
+            pins_.pa[i] = pa[i]->pin();
+            declare_output(pins_.pa[i]);
         }
     }
 
@@ -41,36 +41,49 @@ public:
     uint8_t value() const { return sw1_; }
 
 protected:
-    void on_power_on() override { drive(); }
+    void on_power_on() override { drive(pins_); }
     void on_power_off() override {
         for (int i = 0; i < 8; ++i)
-            pa_pin_[i].release();
+            pins_.pa[i].release();
     }
 
-    void on_cycle(Fiber /*caller*/) override {
-        Level cur = pb7_pin_.level();
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin pb7;
+        Pin pa[8];
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        Level cur = p.pb7.level();
         if (cur == last_pb7_) return;
         last_pb7_ = cur;
-        drive();
+        drive(p);
     }
 
 private:
-    void drive() {
-        if (pb7_pin_.level() == Level::High) {
+    __forceinline void drive(const Pins& p) {
+        if (p.pb7.level() == Level::High) {
             // PB7=High: switches selected, drive PA with SW1
             for (int i = 0; i < 8; ++i)
-                pa_pin_[i].drive((sw1_ & (1 << i)) ? Level::High : Level::Low);
+                p.pa[i].drive((sw1_ & (1 << i)) ? Level::High : Level::Low);
         } else {
             // PB7=Low: keyboard selected, release PA
-            for (int i = 0; i < 8; ++i)
-                pa_pin_[i].release();
+            for (int i = 0; i < 8; ++i) {
+                Pin pa = p.pa[i];   // copy: release() is non-const
+                pa.release();
+            }
         }
     }
 
-    Pin pb7_pin_{};
-    Pin pa_pin_[8]{};
+    Pins pins_{};
     Level last_pb7_ = Level::HiZ;
     uint8_t sw1_ = 0xFF;
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

@@ -55,31 +55,31 @@ void ISA_TestCard::on_io_write(uint16_t port, uint8_t val) {
         if (kbd_ack_)
             kbd_ack_->drive(Level::High);
     } else if (port == 0xE0) {
-        spdlog::info("[ISA-TestCard] port 0xE0 write: cmd=0x{:02X}", val);
+        spdlog::debug("[ISA-TestCard] port 0xE0 write: cmd=0x{:02X}", val);
         hfs_execute(val);
     } else if (port == 0xE1) {
         hfs_param_.push_back(val);
     } else if (port == 0xE4) {
-        spdlog::info("[ISA-TestCard] port 0xE4 write: reset");
+        spdlog::debug("[ISA-TestCard] port 0xE4 write: reset");
         hfs_param_.clear();
         hfs_result_.clear();
         hfs_result_ptr_ = 0;
     } else if (port == 0xE5) {
-        spdlog::info("[HostFS] INT2F subfn=0x{:02X}", val);
+        spdlog::debug("[HostFS] INT2F subfn=0x{:02X}", val);
     } else if (port == 0xE6) {
-        spdlog::info("[HostFS] sda_seg_hi=0x{:02X}", val);
+        spdlog::debug("[HostFS] sda_seg_hi=0x{:02X}", val);
     } else if (port == 0xE7) {
-        spdlog::info("[HostFS] sda_seg_lo=0x{:02X}", val);
+        spdlog::debug("[HostFS] sda_seg_lo=0x{:02X}", val);
     } else if (port == 0xE8) {
-        spdlog::info("[HostFS] sda_off_hi=0x{:02X}", val);
+        spdlog::debug("[HostFS] sda_off_hi=0x{:02X}", val);
     } else if (port == 0xE9) {
-        spdlog::info("[HostFS] sda_off_lo=0x{:02X}", val);
+        spdlog::debug("[HostFS] sda_off_lo=0x{:02X}", val);
     } else if (port == 0xEA) {
-        spdlog::info("[HostFS] fn1[0]='{}' (0x{:02X})", (char)val, val);
+        spdlog::debug("[HostFS] fn1[0]='{}' (0x{:02X})", (char)val, val);
     } else if (port == 0xEB) {
-        spdlog::info("[HostFS] fn1[1]='{}' (0x{:02X})", (char)val, val);
+        spdlog::debug("[HostFS] fn1[1]='{}' (0x{:02X})", (char)val, val);
     } else if (port == 0xEC) {
-        spdlog::info("[HostFS] fn1[2]='{}' (0x{:02X})", (char)val, val);
+        spdlog::debug("[HostFS] fn1[2]='{}' (0x{:02X})", (char)val, val);
     } else {
         io_[port] = val;
     }
@@ -258,10 +258,10 @@ void ISA_TestCard::hfs_execute(uint8_t cmd) {
     // Only log param as string for commands that use string params
     if (cmd <= 0x03 || cmd == 0x07 || cmd == 0x08 || (cmd >= 0x0B && cmd <= 0x0F)) {
         std::string param_str(hfs_param_.begin(), hfs_param_.end());
-        spdlog::info("[HostFS] cmd=0x{:02X} ({}) param=\"{}\" root={}",
+        spdlog::debug("[HostFS] cmd=0x{:02X} ({}) param=\"{}\" root={}",
                      cmd, hfs_cmd_name(cmd), param_str, hostfs_root_.string());
     } else {
-        spdlog::info("[HostFS] cmd=0x{:02X} ({}) [{} bytes param]",
+        spdlog::debug("[HostFS] cmd=0x{:02X} ({}) [{} bytes param]",
                      cmd, hfs_cmd_name(cmd), hfs_param_.size());
     }
 
@@ -287,7 +287,7 @@ void ISA_TestCard::hfs_execute(uint8_t cmd) {
             break;
     }
 
-    spdlog::info("[HostFS] -> status={} result_len={}", hfs_status_, hfs_result_.size());
+    spdlog::debug("[HostFS] -> status={} result_len={}", hfs_status_, hfs_result_.size());
 }
 
 // Match a DOS 8.3 filename against a DOS wildcard pattern.
@@ -405,14 +405,14 @@ void ISA_TestCard::hfs_cmd_open() {
     uint16_t h = hfs_next_handle_++;
     hfs_files_[h] = {std::move(f), path};
     hfs_push_file_meta(hfs_result_, h, path);
-    spdlog::info("[HostFS] open {} -> handle {}", path.string(), h);
+    spdlog::debug("[HostFS] open {} -> handle {}", path.string(), h);
 }
 
 void ISA_TestCard::hfs_cmd_close() {
     uint16_t h = hfs_get_u16(hfs_param_, 0);
     auto it = hfs_files_.find(h);
     if (it != hfs_files_.end()) {
-        spdlog::info("[HostFS] close handle {}", h);
+        spdlog::debug("[HostFS] close handle {}", h);
         hfs_files_.erase(it);
     }
 }
@@ -438,7 +438,7 @@ void ISA_TestCard::hfs_cmd_read() {
     hfs_result_.resize(static_cast<size_t>(got));
 
     auto fsize = std::filesystem::file_size(it->second.path);
-    spdlog::info("[HostFS] read h={} count={} pos={} fsize={} state={} got={} eof={}",
+    spdlog::debug("[HostFS] read h={} count={} pos={} fsize={} state={} got={} eof={}",
                  h, count, (long)pos_before, (unsigned long)fsize, (int)state_before, (long)got, s.eof());
 
     /* EOF is not an error -- return success with 0 bytes.
@@ -524,7 +524,7 @@ void ISA_TestCard::hfs_cmd_seek() {
     it->second.stream.seekg(offset, dir);
     auto pos = static_cast<uint32_t>(it->second.stream.tellg());
     hfs_put_u32(hfs_result_, pos);
-    spdlog::info("[HostFS] seek h={} offset={} whence={} -> pos={}", h, offset, whence, pos);
+    spdlog::debug("[HostFS] seek h={} offset={} whence={} -> pos={}", h, offset, whence, pos);
 }
 
 void ISA_TestCard::hfs_cmd_create() {
@@ -543,7 +543,7 @@ void ISA_TestCard::hfs_cmd_create() {
     uint16_t h = hfs_next_handle_++;
     hfs_files_[h] = {std::move(f), path};
     hfs_push_file_meta(hfs_result_, h, path);
-    spdlog::info("[HostFS] create {} -> handle {}", path.string(), h);
+    spdlog::debug("[HostFS] create {} -> handle {}", path.string(), h);
 }
 
 void ISA_TestCard::hfs_cmd_mkdir() {

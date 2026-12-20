@@ -38,19 +38,59 @@ public:
 protected:
     void on_power_on() override;
     void on_power_off() override;
-    void on_cycle(Fiber caller) override;
+    void on_cycle(Fiber /*caller*/) override { eval(pins_); }
+
+public:
+    struct Pins {
+        Pin a[13];   // A0(pin8)..A12(pin21)
+        Pin d[8];    // D0(pin9)..D7(pin17)
+        Pin cs;      // Pin 20: ~CS
+    };
+
+    // The chip's logic. The interpreter passes pins_; compiled DAG code
+    // passes a constexpr copy so the pin indices fold to literals.
+    __forceinline void eval(const Pins& p) {
+        update_outputs(p);
+    }
 
 private:
-    void update_outputs();
-    uint16_t read_address() const;
+    __forceinline void update_outputs(const Pins& p) {
+        bool selected = p.cs.level() == Level::Low;
+
+        if (selected) {
+            // Drive data every cycle while ~CS is Low.
+            uint16_t addr = read_address(p);
+            uint8_t data = rom_[addr & 0x1FFF];
+            for (int i = 0; i < 8; ++i) {
+                p.d[i].drive((data >> i) & 1 ? Level::High : Level::Low);
+            }
+            driving_ = true;
+        } else if (driving_) {
+            for (int i = 0; i < 8; ++i) {
+                Pin d = p.d[i];   // release() is non-const
+                d.release();
+            }
+            driving_ = false;
+        }
+    }
+
+    __forceinline uint16_t read_address(const Pins& p) const {
+        uint16_t addr = 0;
+        for (int i = 0; i < 13; ++i) {
+            if (p.a[i].level() == Level::High)
+                addr |= (1 << i);
+        }
+        return addr;
+    }
 
     std::array<uint8_t, 8192> rom_{};
 
-    Pin pin_a_[13];  // A0(pin8)..A12(pin21)
-    Pin pin_d_[8];   // D0(pin9)..D7(pin17)
-    Pin pin_cs_;     // Pin 20: ~CS
+    Pins pins_{};
+
     Pin pin_vcc_;    // Pin 24: VCC
     bool    driving_   = false;    // true when outputs are being driven
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench
