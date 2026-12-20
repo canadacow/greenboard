@@ -33,27 +33,27 @@ TestKeyboard::TestKeyboard()
 void TestKeyboard::connect(Signal* pa[8], Signal& irq1, Signal& pb6,
                            Signal& pb7, Signal& ready, Signal& ack) {
     for (int i = 0; i < 8; ++i) {
-        pin_pa_[i] = pa[i]->pin();
-        declare_output(pin_pa_[i]);
+        pins_.pa[i] = pa[i]->pin();
+        declare_output(pins_.pa[i]);
     }
-    pin_irq1_ = irq1.pin();
-    declare_output(pin_irq1_);
+    pins_.irq1 = irq1.pin();
+    declare_output(pins_.irq1);
 
     pb6.connect(this);
-    pin_pb6_ = pb6.pin();
-    declare_input(pin_pb6_);
+    pins_.pb6 = pb6.pin();
+    declare_input(pins_.pb6);
 
     pb7.connect(this);
-    pin_pb7_ = pb7.pin();
-    declare_input(pin_pb7_);
+    pins_.pb7 = pb7.pin();
+    declare_input(pins_.pb7);
 
     ready.connect(this);
-    pin_ready_ = ready.pin();
-    declare_input(pin_ready_);
+    pins_.ready = ready.pin();
+    declare_input(pins_.ready);
 
     ack.connect(this);
-    pin_ack_ = ack.pin();
-    declare_input(pin_ack_);
+    pins_.ack = ack.pin();
+    declare_input(pins_.ack);
 }
 
 void TestKeyboard::on_power_on() {
@@ -73,7 +73,7 @@ void TestKeyboard::on_power_on() {
     pb6_prev_ = Level::HiZ;
     pb7_prev_ = Level::HiZ;
     pa_driven_ = 0;
-    pin_irq1_.drive(Level::Low);
+    pins_.irq1.drive(Level::Low);
 }
 
 void TestKeyboard::enqueue(uint8_t scancode) {
@@ -94,127 +94,17 @@ void TestKeyboard::enqueue_string(const char* text) {
     }
 }
 
-void TestKeyboard::on_cycle(Fiber /*caller*/) {
-    // Drain injected keys from UI thread into the queue.
-    {
-        int t = inject_tail_.load(std::memory_order_relaxed);
-        int h = inject_head_.load(std::memory_order_acquire);
-        bool had_keys = (t != h);
-        while (t != h) {
-            enqueue(inject_ring_[t]);
-            t = (t + 1) % INJECT_RING;
-        }
-        inject_tail_.store(t, std::memory_order_release);
-        // Live keys auto-arm the keyboard and trigger immediate delivery.
-        // Clear waiting_ack if stuck -- the BIOS may have skipped the ack
-        // (e.g. 301 error path) and we need to keep delivering.
-        // Drive IRQ1 Low this cycle; deliver_pending_ fires NEXT cycle
-        // so the PIC sees a clean Low->High edge.
-        if (had_keys) {
-            if (waiting_ack_) {
-                waiting_ack_ = false;
-            }
-            pin_irq1_.drive(Level::Low);  // Low this cycle
-            armed_ = true;
-            deliver_pending_ = true;      // High next cycle (deliver_next)
-            // Skip deliver_pending_ processing below -- must wait one cycle
-            ready_prev_ = pin_ready_.level();
-            ack_prev_ = pin_ack_.level();
-            pb6_prev_ = pin_pb6_.level();
-            pb7_prev_ = pin_pb7_.level();
-            return;
-        }
-    }
+// on_cycle / eval are defined inline in the header (compiled DAG code
+// inlines eval). The helpers below are the virtual, out-of-line paths it
+// reaches.
 
-    Level ready_cur = pin_ready_.level();
-    Level ack_cur = pin_ack_.level();
-    Level pb6_cur = pin_pb6_.level();
-    Level pb7_cur = pin_pb7_.level();
-
-    // Keyboard reset protocol via PB6 (KBD CLK inhibit): the clock line
-    // held Low for >= ~20ms is a reset request; on release the keyboard
-    // runs its self-test and sends 0xAA. The DURATION is what a real
-    // keyboard keys on -- the 8255 mode-set during BIOS init clears
-    // Port B (a microseconds-long Low blip on PB6) and real keyboards
-    // ignore it. After 8255 reset the ports are tri-stated (input
-    // mode, per the datasheet) and the line floats High at its TTL
-    // loads, so anything other than a driven Low counts as High.
-    if (pb6_cur == Level::Low) {
-        if (pb6_low_cycles_ < RESET_HOLD_CYCLES)
-            ++pb6_low_cycles_;
-    } else {
-        if (pb6_low_cycles_ >= RESET_HOLD_CYCLES && pb6_prev_ == Level::Low) {
-            queue_.insert(queue_.begin() + static_cast<ptrdiff_t>(queue_pos_), 0xAA);
-            armed_ = true;
-            // Basic Assurance Test: the real 83-key keyboard self-tests
-            // for 150-500 ms after the clock is released before it
-            // transmits 0xAA. Model the fast end. POST's stuck-key
-            // check reads Port A shortly after enabling the interface
-            // and must see 0 -- only the keyboard-interrupt test that
-            // deliberately waits sees the AA.
-            reset_delay_ = 716000;   // ~150 ms at 4.77 MHz
-        }
-        pb6_low_cycles_ = 0;
-    }
-
-    // Countdown for delayed reset delivery.
-    if (reset_delay_ > 0) {
-        if (--reset_delay_ == 0) {
-            deliver_pending_ = true;
-            armed_ = true;
-        }
-    }
-
-    // Wait for test program to arm us (non-reset path).
-    if (!armed_) {
-        if (ready_cur == Level::High && ready_prev_ != Level::High) {
-            armed_ = true;
-            deliver_next();
-        }
-        ready_prev_ = ready_cur;
-        ack_prev_ = ack_cur;
-        pb6_prev_ = pb6_cur;
-        pb7_prev_ = pb7_cur;
-        return;
-    }
-
-    // Deferred delivery: IRQ1 was lowered last cycle, now raise with new scancode.
-    // This ensures the PIC sees a clean Low->High edge.
-    // While PB7 is High (U24 CLEAR asserted) the interface is held
-    // cleared -- no scancode can latch, so delivery waits until the
-    // BIOS re-enables the interface. On real hardware the self-test
-    // 0xAA arrives hundreds of ms after clock release, long after the
-    // BIOS has dropped PB7; delivering into an asserted CLEAR would
-    // raise IRQ1 with PA already zeroed.
-    if (deliver_pending_ && pb7_cur != Level::High) {
-        deliver_pending_ = false;
-        deliver_next();
-    }
-
-    // PB7 High = U24 CLEAR: zero the shift register outputs.
-    // This does NOT advance the queue -- it just clears PA like real hardware.
-    if (pb7_cur == Level::High)
-        pa_driven_ = 0;
-
-    // ACK: port 0xFD write from IRQ handler.
-    if (ack_cur == Level::High && ack_prev_ != Level::High && waiting_ack_) {
-        handle_ack("0xFD");
-        pin_ack_.drive(Level::Low);
-    }
-
-    // Re-drive PA every cycle (like real U24 shift register holds its outputs).
-    for (int i = 0; i < 8; ++i)
-        pin_pa_[i].drive((pa_driven_ >> i) & 1 ? Level::High : Level::Low);
-
-    ready_prev_ = ready_cur;
-    ack_prev_ = ack_cur;
-    pb6_prev_ = pb6_cur;
-    pb7_prev_ = pb7_cur;
+void TestKeyboard::queue_reset_response() {
+    queue_.insert(queue_.begin() + static_cast<ptrdiff_t>(queue_pos_), 0xAA);
 }
 
 void TestKeyboard::handle_ack(const char* source) {
     release_scancode();
-    pin_irq1_.drive(Level::Low);
+    pins_.irq1.drive(Level::Low);
     waiting_ack_ = false;
     deliver_pending_ = true;  // deliver next cycle so PIC sees Low->High edge
 }
@@ -225,7 +115,7 @@ void TestKeyboard::deliver_next() {
     }
     uint8_t sc = queue_[queue_pos_++];
     drive_scancode(sc);
-    pin_irq1_.drive(Level::High);
+    pins_.irq1.drive(Level::High);
     waiting_ack_ = true;
 }
 

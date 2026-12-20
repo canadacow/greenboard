@@ -37,3 +37,5 @@
 #include "audio/speaker_driver.h"
 #include "board/sw1_mux.h"
 #include "board/sw2_mux.h"
+#include "isa/isa_bus.h"
+#include "test/test_keyboard.h"

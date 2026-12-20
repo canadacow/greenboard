@@ -203,6 +203,29 @@ public:
                          ((in & 0x08) ? 0x80 : 0));        // DCD
     }
 
+    // How many crystal cycles tick() can take in ONE call and still leave
+    // the UART exactly as that many tick(1) calls would: up to and
+    // including the next timer expiry, or 1 while a modem-status change
+    // is waiting to be latched. Assumes no register access in between
+    // and a device whose modem_in() only changes in on_modem().
+    uint32_t quiet_cycles() const {
+        uint32_t q = rx_left_ ? rx_left_ : 1;
+        if (tsr_busy_ && tx_left_ < q)
+            q = tx_left_ ? tx_left_ : 1;
+        uint8_t in;
+        if (mcr_ & MCR_LOOP) {
+            in = (uint8_t)(((mcr_ & 0x01) ? 0x02 : 0) |
+                           ((mcr_ & 0x02) ? 0x01 : 0) |
+                           ((mcr_ & 0x04) ? 0x04 : 0) |
+                           ((mcr_ & 0x08) ? 0x08 : 0));
+        } else {
+            in = dev_ ? (uint8_t)(dev_->modem_in() & 0x0F) : 0;
+        }
+        if (in != prev_modem_ || (msr_ >> 4) != in)
+            q = 1;
+        return q;
+    }
+
     // IRQ line to the bus, gated by MCR OUT2 (IBM adapter wiring).
     bool irq_pending() const {
         if (!(mcr_ & 0x08))

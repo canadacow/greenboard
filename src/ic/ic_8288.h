@@ -137,7 +137,7 @@ private:
     enum class BusCycle { Passive, INTA, IOR, IOW, Halt, Fetch, MemR, MemW };
 
 
-    BusCycle decode_status(const Pins& p) const {
+    __forceinline BusCycle decode_status(const Pins& p) const {
         // Status lines are active low from the 8088.
         bool s0 = p.s0.level() == Level::Low;   // active
         bool s1 = p.s1.level() == Level::Low;   // active
@@ -170,7 +170,7 @@ private:
         return kDecode[code];
     }
 
-    void release_command(const Pins& p) {
+    __forceinline void release_command(const Pins& p) {
         // Deassert all command strobes (active low -> High).
         p.memr.drive(Level::High);
         p.memw.drive(Level::High);
@@ -179,7 +179,7 @@ private:
         p.inta.drive(Level::High);
     }
 
-    void on_clk_rising(const Pins& p) {
+    __forceinline void on_clk_rising(const Pins& p) {
         // If ~AEN is active (Low), DMA owns the bus -- 8288 is inhibited.
         // Per 82C88 datasheet: CEN LOW forces command outputs inactive but
         // does NOT reset the internal state machine.  Preserve state_/cycle_
@@ -306,7 +306,7 @@ private:
     IC_74S373* u18_ = nullptr;    // DMA upper address latch
     IC_74LS670* u19_ = nullptr;   // DMA page register
 
-    void nudge_xcvr(const Pins& p) {
+    __forceinline void nudge_xcvr(const Pins& p) {
         // Pre-set transceiver directions so they copy on the correct eval,
         // before the bidir lambda catches up.
         bool is_write = (cycle_ == BusCycle::IOW || cycle_ == BusCycle::MemW);
@@ -329,7 +329,7 @@ private:
         xcvr_c_->set_driving(IC_74S245::Driving::B);
     }
 
-    void disable_xcvr() {
+    __forceinline void disable_xcvr() {
         xcvr_->set_driving(IC_74S245::Driving::None);
         xcvr_x_->set_driving(IC_74S245::Driving::None);
         xcvr_m_->set_driving(IC_74S245::Driving::None);

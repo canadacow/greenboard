@@ -64,14 +64,21 @@ public:
     void power_off() override {}
     bool is_powered() const override { return true; }
 
-    void on_cycle(Fiber) override {
+    void on_cycle(Fiber) override { advance(1); }
+
+    // Catch-up clocked: the card drives no bus line by itself, so only
+    // its port handlers and the audio stream can observe it. The bus
+    // advances it before every port access and at least every
+    // ISA_Bus::LAZY_MAX_CLKS.
+    bool lazy_clocked() const override { return true; }
+    uint64_t advance(uint64_t clks) override {
         // The card's own 7.159 MHz clock (OSC/2) free-runs against the
         // bus; pace it as a ratio to the bus OSC reference (3 OSC per
         // CLK). Integer only -- no assumed CPU rate, no float in the DAG.
-        xtal_acc_ += ISA_Bus::OSC_PER_CLK * (uint64_t)XTAL_HZ;
+        xtal_acc_ += clks * ISA_Bus::OSC_PER_CLK * (uint64_t)XTAL_HZ;
         uint32_t chip_cycles = (uint32_t)(xtal_acc_ / ISA_Bus::OSC_HZ);
         xtal_acc_ -= (uint64_t)chip_cycles * ISA_Bus::OSC_HZ;
-        if (!chip_cycles) return;
+        if (!chip_cycles) return UINT64_MAX;
 
         // Each generated sample consumes CLOCK_DIVIDER chip cycles.
         sample_acc_ += chip_cycles;
@@ -87,6 +94,7 @@ public:
                              (int16_t)clamp16((r0 + r1) / 2));
             }
         }
+        return UINT64_MAX;
     }
 protected:
     void subscribe_to(Signal&) override {}

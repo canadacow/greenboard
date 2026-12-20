@@ -5,6 +5,7 @@
 #include "core/component.h"
 #include <cereal/cereal.hpp>
 #include <spdlog/spdlog.h>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 
@@ -51,22 +52,37 @@ public:
     void power_on() override { on_power_on(); }
     void power_off() override {}
     bool is_powered() const override { return true; }
-    void on_cycle(Fiber) override {
+    void on_cycle(Fiber) override { advance(1); }
+
+    // Catch-up clocked. The only thing the card does by itself is move
+    // IRQ3/IRQ4, and that only happens when a UART timer expires, so
+    // advance() returns the CLK count to the next expiry and the bus
+    // calls back exactly then. Port accesses are preceded by a catch-up
+    // and followed by a call on the next CLK (see ISA_Bus::touch_card).
+    bool lazy_clocked() const override { return true; }
+    uint64_t advance(uint64_t clks) override {
         // The card's own 1.8432 MHz UART crystal free-runs against the
         // bus; pace it as a ratio to the bus OSC reference (3 OSC per
         // CLK). No CPU clock rate is assumed anywhere.
-        xtal_acc_ += ISA_Bus::OSC_PER_CLK * XTAL_HZ;
-        uint32_t cycles = xtal_acc_ / ISA_Bus::OSC_HZ;
-        xtal_acc_ -= cycles * ISA_Bus::OSC_HZ;
-        if (cycles) {
-            uart_[0].tick(cycles);
-            uart_[1].tick(cycles);
+        static constexpr uint64_t PER_CLK = ISA_Bus::OSC_PER_CLK * (uint64_t)XTAL_HZ;
+        uint64_t acc = xtal_acc_ + clks * PER_CLK;
+        uint32_t cycles = (uint32_t)(acc / ISA_Bus::OSC_HZ);
+        xtal_acc_ = (uint32_t)(acc % ISA_Bus::OSC_HZ);
+        bool ticked = cycles != 0;
+        // Step timer expiry by timer expiry, so the result is the same
+        // as one tick(1) per crystal cycle.
+        while (cycles) {
+            uint32_t step = (std::min)(cycles, (std::min)(uart_[0].quiet_cycles(),
+                                                         uart_[1].quiet_cycles()));
+            uart_[0].tick(step);
+            uart_[1].tick(step);
+            cycles -= step;
         }
         // IRQ lines follow the UARTs' gated interrupt outputs. They can
         // only change when a UART ticked or a register was accessed
         // (reads clear pending sources), so skip the recompute on CLKs
         // where neither happened.
-        if (cycles || irq_check_) {
+        if (ticked || irq_check_) {
             irq_check_ = false;
             bool i4 = uart_[0].irq_pending();
             bool i3 = uart_[1].irq_pending();
@@ -77,6 +93,10 @@ public:
             irq4_ = i4;
             irq3_ = i3;
         }
+        // CLKs until the crystal has run q more cycles, q being the next
+        // timer expiry of either UART.
+        uint64_t q = (std::min)(uart_[0].quiet_cycles(), uart_[1].quiet_cycles());
+        return (q * ISA_Bus::OSC_HZ - xtal_acc_ + PER_CLK - 1) / PER_CLK;
     }
 protected:
     void subscribe_to(Signal&) override {}

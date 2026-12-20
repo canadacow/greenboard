@@ -11,7 +11,10 @@ namespace bench {
 // once per cycle, and dispatches to the appropriate ISA_Card. Replaces the
 // per-card ISA_Adapter pattern with one scheduler entry, one SD bidir
 // block, and one set of edge trackers.
-class ISA_Bus final : public CallbackComponent {
+// Not `final`: compiled DAG code reaches sync_lazy()/cycle_slow() through
+// the vtable, and `final` would let the compiler bind those calls
+// directly to symbols the DLL does not link.
+class ISA_Bus : public CallbackComponent {
 public:
     static constexpr int MAX_SLOTS = 5;
 
@@ -41,10 +44,59 @@ public:
     void assert_drq_write(int ch);    // memory->device (card reads SD)
     void deassert_drq(int ch);
 
-    void on_cycle(Fiber caller) override;
+    // The pins the per-CLK quiet test reads. Copies of ior_/iow_/memr_/
+    // memw_/dack_[1..3] below (same nets), kept separate so the compiled
+    // DAG can pass them as constants.
+    struct Pins {
+        Pin ior, iow, memr, memw;
+        Pin dack1, dack2, dack3;
+    };
+
+    // Catch-up clocked cards (ISA_Card::lazy_clocked) are advanced at
+    // least this often, so audio stays fed.
+    static constexpr uint64_t LAZY_MAX_CLKS = 1024;
+
+    // One CLK. Compiled DAG code passes a constexpr copy of pins_. The
+    // common case -- no strobe, no DMA, nothing pending -- is decided
+    // here; everything else goes to cycle_slow() in the .cpp.
+    __forceinline void eval(const Pins& p, Fiber caller) {
+        // Tick the cards that need every CLK (e.g. CGA beam simulation).
+        for (auto* c : clocked_cards_)
+            c->on_cycle(caller);
+        // Catch up the others when one of them is due.
+        if (++clk_ >= lazy_due_) [[unlikely]]
+            sync_lazy();
+
+        Level ior_cur = p.ior.level();
+        Level iow_cur = p.iow.level();
+        bool quiet =
+            // DMA quiet gate (see cycle_slow)
+            dma_active_ch_ < 0 && !dma_dack_pending_ && !data_driven_ &&
+            p.dack1.level() == dack_prev_[1] &&
+            p.dack2.level() == dack_prev_[2] &&
+            p.dack3.level() == dack_prev_[3] &&
+            // CPU I/O quiet gate
+            !write_pending_ && !read_pending_ &&
+            ior_cur != Level::Low && iow_cur != Level::Low &&
+            ior_prev_ != Level::Low && iow_prev_ != Level::Low &&
+            // No memory command, no wait state in progress
+            p.memr.level() != Level::Low && p.memw.level() != Level::Low &&
+            !mem_cmd_active_ && mmio_wait_countdown_ == 0;
+        if (quiet) [[likely]] {
+            iow_prev_ = iow_cur;
+            ior_prev_ = ior_cur;
+            return;
+        }
+        cycle_slow();
+    }
+
+    void on_cycle(Fiber caller) override { eval(pins_, caller); }
     void on_power_on() override;
 
     void save(cereal::BinaryOutputArchive& ar) override {
+        // Bring catch-up cards to the current CLK so the bus's own CLK
+        // counters need not be saved.
+        sync_lazy();
         do_serialize(ar);
         for (int i = 0; i < MAX_SLOTS; ++i)
             if (cards_[i]) cards_[i]->card_save(ar);
@@ -53,6 +105,7 @@ public:
         do_serialize(ar);
         for (int i = 0; i < MAX_SLOTS; ++i)
             if (cards_[i]) cards_[i]->card_load(ar);
+        clk_ = lazy_last_ = lazy_due_ = 0;
     }
     template <class Archive> void do_serialize(Archive& ar) {
         // NOTE: wait-state fields (mem_cmd_active_, mmio_wait_countdown_)
@@ -158,7 +211,28 @@ private:
     // Cards that are also Components get on_cycle() dispatched from ISA_Bus::on_cycle().
     std::vector<Component*> clocked_cards_;
 
-    BENCH_CG_DIRECT(ISA_Bus)
+    // Catch-up clocked cards. All of them are advanced together, by the
+    // CLKs elapsed since lazy_last_.
+    std::vector<ISA_Card*> lazy_cards_;
+    uint64_t clk_ = 0;        // CLKs since power-on (or load)
+    uint64_t lazy_last_ = 0;  // clk_ at the last sync_lazy()
+    uint64_t lazy_due_ = 0;   // clk_ at which the next sync is required
+    virtual void sync_lazy();
+    // Called around a port access to `card`: catch it up first, and look
+    // at it again on the next CLK (the access may have changed its IRQ).
+    void touch_card(ISA_Card* card) {
+        if (card->lazy_clocked()) {
+            sync_lazy();
+            lazy_due_ = clk_ + 1;
+        }
+    }
+
+    // Everything eval() does not decide inline. Virtual so compiled DAG
+    // code (a DLL that does not link isa_bus.cpp) can reach it.
+    virtual void cycle_slow();
+    Pins pins_{};
+
+    BENCH_CG_PINS(false)
 };
 
 } // namespace bench

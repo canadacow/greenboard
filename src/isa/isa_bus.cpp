@@ -1,5 +1,6 @@
 #include "isa/isa_bus.h"
 #include <spdlog/spdlog.h>
+#include <algorithm>
 
 namespace bench {
 
@@ -39,6 +40,8 @@ void ISA_Bus::install(IsaSlot& slot) {
         if (drq_sig_[ch])
             drq_[ch] = drq_sig_[ch]->pin();
     }
+
+    pins_ = Pins{ior_, iow_, memr_, memw_, dack_[1], dack_[2], dack_[3]};
 
     // T/C
     if (slot.tc) { tc_ = slot.tc->pin(); slot.tc->connect(this); }
@@ -130,8 +133,11 @@ void ISA_Bus::insert_card(int slot_idx, ISA_Card* card,
         if (dma_ch_mask & (1 << ch))
             dma_owner_[ch] = card;
 
-    // If the card is a clocked Component, track it for on_cycle dispatch.
-    if (auto* comp = dynamic_cast<Component*>(card))
+    // Catch-up cards are advanced by sync_lazy(); any other card that is
+    // a clocked Component gets on_cycle() every CLK.
+    if (card->lazy_clocked())
+        lazy_cards_.push_back(card);
+    else if (auto* comp = dynamic_cast<Component*>(card))
         clocked_cards_.push_back(comp);
 }
 
@@ -154,6 +160,7 @@ void ISA_Bus::on_power_on() {
     dma_write_mode_ = false;
     dma_active_card_ = nullptr;
     dma_ior_count_ = 0;
+    clk_ = lazy_last_ = lazy_due_ = 0;
 
     // Power on all inserted cards.
     for (int i = 0; i < card_count_; ++i)
@@ -165,11 +172,17 @@ void ISA_Bus::on_power_on() {
 // Bus protocol -- one evaluation per cycle for all cards
 // =========================================================================
 
-void ISA_Bus::on_cycle(Fiber caller) {
-    // Tick clocked cards (e.g. CGA beam simulation).
-    for (auto* c : clocked_cards_)
-        c->on_cycle(caller);
+void ISA_Bus::sync_lazy() {
+    uint64_t n = clk_ - lazy_last_;
+    lazy_last_ = clk_;
+    uint64_t next = LAZY_MAX_CLKS;
+    for (auto* c : lazy_cards_)
+        next = (std::min)(next, c->advance(n));
+    lazy_due_ = clk_ + (std::max)(next, (uint64_t)1);
+}
 
+// The part of a CLK that eval() (isa_bus.h) does not decide inline.
+void ISA_Bus::cycle_slow() {
     Level ior_cur = ior_.level();
     Level iow_cur = iow_.level();
 
@@ -283,8 +296,10 @@ void ISA_Bus::on_cycle(Fiber caller) {
             uint16_t port = static_cast<uint16_t>(read_address());
             uint8_t val = read_sd();
             ISA_Card* card = find_port_owner(port);
-            if (card)
+            if (card) {
+                touch_card(card);
                 card->on_io_write(port, val);
+            }
             write_pending_ = false;
         } else if (iow_cur == Level::Low && iow_prev_ != Level::Low) {
             write_pending_ = true;
@@ -298,6 +313,7 @@ void ISA_Bus::on_cycle(Fiber caller) {
                 uint16_t port = static_cast<uint16_t>(read_address());
                 ISA_Card* card = find_port_owner(port);
                 if (card) {
+                    touch_card(card);
                     read_byte_ = card->on_io_read(port);
                     drive_sd(read_byte_);
                 }

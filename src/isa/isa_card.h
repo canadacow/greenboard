@@ -53,6 +53,23 @@ public:
     virtual void card_save(cereal::BinaryOutputArchive&) {}
     virtual void card_load(cereal::BinaryInputArchive&) {}
 
+    // ---- Catch-up clocking (optional) ----
+    // A card that returns true from lazy_clocked() is not ticked every
+    // CLK. The bus calls advance(n) with the number of CLKs since the
+    // last call:
+    //   - before every port read or write addressed to the card,
+    //   - when the deadline the card returned last time arrives,
+    //   - and at least every ISA_Bus::LAZY_MAX_CLKS.
+    // advance(n) must leave the card exactly as n single-CLK ticks would
+    // have. It returns how many CLKs may pass before the card next does
+    // something the machine can see by itself (changes an IRQ line):
+    // 1 if unsure, UINT64_MAX if never. Port handlers therefore always
+    // see the card caught up to the current CLK. MMIO and DMA handlers
+    // do NOT trigger a catch-up, so they must not depend on the card's
+    // own clock.
+    virtual bool lazy_clocked() const { return false; }
+    virtual uint64_t advance(uint64_t /*clks*/) { return UINT64_MAX; }
+
     // Lifecycle.
     virtual void on_power_on() {}
 
