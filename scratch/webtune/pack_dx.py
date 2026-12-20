@@ -1,22 +1,21 @@
-# Pack the bezel composite maps for renderer.cpp -- FULL FIDELITY.
+# Pack the bezel composite maps for renderer.cpp at full resolution.
 # Sources the raw bakes in assets/crt_composite (EXR float data, 16-bit
 # plates), NOT the web tuner's compressed embeds. Runs inside Blender
 # (needs its bundled OpenImageIO):
 #   blender -b -P scratch/webtune/pack_dx.py     (or via the MCP bridge)
 #
-# Layout: 'CRTB', u32 version=2, u32 ntex; per texture:
-#   char name[16], u32 w, u32 h, u32 dxgi_format, u32 byte_size, data[]
-# Formats:
-#    2 = DXGI_FORMAT_R32G32B32A32_FLOAT  (warp, means, covs, weights)
-#   11 = DXGI_FORMAT_R16G16B16A16_UNORM  (plate, led -- native 16-bit PNG data,
-#                                         sRGB-encoded as rendered)
+# bezel_codec.py converts to 16-bit channels, compresses and documents the
+# file layout.
 import OpenImageIO as oiio
 import numpy as np
-import struct
 import os
+import sys
 
 SRC = r"c:\dev\bench\assets\crt_composite"
 OUT = os.path.join(SRC, "bezel_pack.bin")
+
+sys.path.insert(0, r"c:\dev\bench\scratch\webtune")
+from bezel_codec import write_pack
 
 
 def read_exr(path):
@@ -102,12 +101,4 @@ for l in ("diff", "gloss"):
     texs.append((f"{l}_w", f32x4(wz[:, :, 0], wz[:, :, 1], wz[:, :, 2],
                                   np.ones_like(valid)), 2))
 
-with open(OUT, "wb") as f:
-    f.write(b"CRTB")
-    f.write(struct.pack("<II", 2, len(texs)))
-    for name, arr, fmt in texs:
-        data = np.ascontiguousarray(arr).tobytes()
-        f.write(struct.pack("<16sIIII", name.encode().ljust(16, b"\0"),
-                            arr.shape[1], arr.shape[0], fmt, len(data)))
-        f.write(data)
-print(OUT, os.path.getsize(OUT) // (1024 * 1024), "MB,", len(texs), "textures")
+write_pack(OUT, [(name, arr) for name, arr, _ in texs])

@@ -34,6 +34,7 @@
 #include "display/cga_display.h"
 #include "display/ega_display.h"
 #include "display/board_view.h"
+#include "display/bezel_codec.h"
 #include "isa/isa_cga.h"
 #include "isa/isa_ega.h"
 #include "isa/serial_mouse.h"
@@ -45,6 +46,7 @@
 #include "isa/isa_fdc.h"
 #include "core/save_state.h"
 #include <nfd.h>
+#include <future>
 #include <thread>
 #include <filesystem>
 #include <fstream>
@@ -1116,15 +1118,15 @@ bool DxState::init(HWND hw, int w, int h, const ISA_MDA* mda_card) {
 }
 
 // Load the Cycles-baked composite maps (see scratch/webtune/pack_dx.py).
-// 'CRTB' v2: full-fidelity float32 transport data + 16-bit plates.
+// 'CRTB' v3: compressed RGBA16 textures (see display/bezel_codec.h).
 bool DxState::load_bezel_pack(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     char magic[4];
     uint32_t version = 0, ntex = 0;
     if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "CRTB", 4) != 0 ||
-        fread(&version, 4, 1, f) != 1 || version != 2 ||
-        fread(&ntex, 4, 1, f) != 1 || ntex > 16) {
+        fread(&version, 4, 1, f) != 1 || version != 3 ||
+        fread(&ntex, 4, 1, f) != 1 || ntex != 9) {
         spdlog::warn("[Bezel] bad pack header in {}", path);
         fclose(f);
         return false;
@@ -1132,8 +1134,13 @@ bool DxState::load_bezel_pack(const char* path) {
     // pack order matches shader registers t0..t8
     static const char* expect[9] = { "plate", "led", "warp",
         "diff_mean", "diff_cov", "diff_w", "gloss_mean", "gloss_cov", "gloss_w" };
-    std::vector<uint8_t> data;
-    for (uint32_t i = 0; i < ntex && i < 9; i++) {
+    struct Packed {
+        uint32_t w, h;
+        DXGI_FORMAT fmt;
+        std::future<std::vector<uint16_t>> pixels;
+    };
+    std::vector<Packed> packs;
+    for (uint32_t i = 0; i < ntex; i++) {
         char name[17] = {};
         uint32_t w = 0, h = 0, fmt = 0, bytes = 0;
         if (fread(name, 1, 16, f) != 16 || fread(&w, 4, 1, f) != 1 ||
@@ -1143,28 +1150,42 @@ bool DxState::load_bezel_pack(const char* path) {
             spdlog::warn("[Bezel] unexpected texture '{}' (wanted '{}')", name, expect[i]);
             fclose(f); return false;
         }
-        DXGI_FORMAT dxfmt;
-        uint32_t bpp;
-        if (fmt == 2)       { dxfmt = DXGI_FORMAT_R32G32B32A32_FLOAT; bpp = 16; }
-        else if (fmt == 11) { dxfmt = DXGI_FORMAT_R16G16B16A16_UNORM; bpp = 8; }
-        else { fclose(f); return false; }
-        if (bytes != w * h * bpp) { fclose(f); return false; }
-        data.resize(bytes);
+        // 10 = RGBA16_FLOAT, 11 = RGBA16_UNORM; both 8 bytes per pixel
+        if ((fmt != DXGI_FORMAT_R16G16B16A16_FLOAT && fmt != DXGI_FORMAT_R16G16B16A16_UNORM) ||
+            w == 0 || h == 0 || w > 16384 || h > 16384 ||
+            bytes > uint64_t(w) * h * 8 + (1u << 20)) {
+            spdlog::warn("[Bezel] bad texture header for '{}'", name);
+            fclose(f); return false;
+        }
+        std::vector<uint8_t> data(bytes);
         if (fread(data.data(), 1, bytes, f) != bytes) { fclose(f); return false; }
+        // Unpack textures in parallel; the big plates dominate the load time.
+        packs.push_back({ w, h, DXGI_FORMAT(fmt),
+            std::async(std::launch::async, [data = std::move(data), w, h] {
+                return bezel::decode_rgba16(data, w, h);
+            }) });
+    }
+    fclose(f);
 
+    for (uint32_t i = 0; i < ntex; i++) {
+        Packed& p = packs[i];
+        const std::vector<uint16_t> pixels = p.pixels.get();
+        if (pixels.empty()) {
+            spdlog::warn("[Bezel] could not unpack texture '{}'", expect[i]);
+            return false;
+        }
         D3D11_TEXTURE2D_DESC td = {};
-        td.Width = w; td.Height = h;
+        td.Width = p.w; td.Height = p.h;
         td.MipLevels = 1; td.ArraySize = 1;
-        td.Format = dxfmt;
+        td.Format = p.fmt;
         td.SampleDesc.Count = 1;
         td.Usage = D3D11_USAGE_IMMUTABLE;
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA sd = { data.data(), w * bpp, 0 };
+        D3D11_SUBRESOURCE_DATA sd = { pixels.data(), p.w * 8, 0 };
         ComPtr<ID3D11Texture2D> tex;
-        if (FAILED(device->CreateTexture2D(&td, &sd, &tex))) { fclose(f); return false; }
+        if (FAILED(device->CreateTexture2D(&td, &sd, &tex))) return false;
         device->CreateShaderResourceView(tex.Get(), nullptr, &bezel_srv[i]);
     }
-    fclose(f);
     spdlog::info("[Bezel] loaded {} ({} textures)", path, ntex);
     return true;
 }
