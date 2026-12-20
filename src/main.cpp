@@ -12,6 +12,7 @@
 #include "isa/isa_cga.h"
 #include "isa/isa_ega.h"
 #include "isa/isa_ram.h"
+#include "isa/isa_cms.h"
 #include "isa/serial_mouse.h"
 #include "display/renderer.h"
 #include "debug/memory_view.h"
@@ -21,6 +22,7 @@
 #include "test/test_keyboard.h"
 #include "audio/pc_speaker.h"
 #include "audio/speaker_driver.h"
+#include "audio/cms_audio.h"
 #include "core/signal.h"
 #include "core/scheduler.h"
 #include "core/save_state.h"
@@ -36,8 +38,8 @@ using namespace bench;
 
 // Display card selection: uncomment ONE
 //#define DISPLAY_MDA   // MDA 80x25 monochrome
-//#define DISPLAY_CGA   // CGA color
-#define DISPLAY_EGA   // EGA (Phoenix video BIOS option ROM at C0000)
+#define DISPLAY_CGA   // CGA color
+//#define DISPLAY_EGA   // EGA (Phoenix video BIOS option ROM at C0000)
 
 // ========================================================================
 // System -- owns the entire simulation, can be rebuilt from a save file.
@@ -96,10 +98,12 @@ struct System {
     std::unique_ptr<ISA_EGA> ega;
     std::unique_ptr<ISA_MDA> mda;
     std::unique_ptr<ISA_RAM> ram_exp;
+    std::unique_ptr<ISA_CMS> cms;
     std::unique_ptr<SerialMouse> mouse;
     std::unique_ptr<TestKeyboard> keyboard;
     std::unique_ptr<PCSpeaker> pc_speaker;
     std::unique_ptr<SpeakerDriver> speaker_driver;
+    std::unique_ptr<CMSAudio> cms_audio;
     MemoryView memview;
     BusProbe bus_probe;
     SystemConfig config;
@@ -113,6 +117,7 @@ struct System {
         board->clk_gen->psu_power_off();
         board->clk_gen->power_off();
         if (pc_speaker) pc_speaker->shutdown();
+        if (cms_audio) cms_audio->shutdown();
 #if BENCH_CFG_TRACE
         // Clock thread has joined -- nothing can touch the tracer now.
         if (tracer) tracer->dump("bench_trace.bcfg");
@@ -192,6 +197,10 @@ static System build_system(const SystemConfig& cfg,
         sys.ram_exp->set_com_device(0, sys.mouse.get());
     }
 
+    // J5: Creative Music System / Game Blaster (2x SAA1099 at 0x220)
+    sys.cms = std::make_unique<ISA_CMS>(0x220);
+    sys.isa_bus->insert_card(4, sys.cms.get(), 0, 0);
+
     sys.board->compute_switches();
 
     // --- Scheduler ---
@@ -221,6 +230,13 @@ static System build_system(const SystemConfig& cfg,
     sys.speaker_driver = std::make_unique<SpeakerDriver>();
     sys.speaker_driver->connect(sys.board->spkr_mix, sys.pc_speaker.get());
     sys.scheduler->register_callback(sys.speaker_driver.get());
+
+    // --- Game Blaster audio ---
+    // The card is clocked by the ISA bus, so it needs no scheduler
+    // callback of its own -- only the host audio sink.
+    sys.cms_audio = std::make_unique<CMSAudio>();
+    sys.cms_audio->init();
+    sys.cms->connect_audio(sys.cms_audio.get());
 
     sys.scheduler->resolve();
 

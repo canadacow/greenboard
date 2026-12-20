@@ -87,6 +87,7 @@ add_executable(bench
     src/isa/isa_ega.cpp
     src/audio/pc_speaker.cpp
     src/audio/speaker_driver.cpp
+    src/audio/cms_audio.cpp
     src/display/renderer.cpp
     src/display/mda_display.cpp
     src/display/cga_display.cpp
