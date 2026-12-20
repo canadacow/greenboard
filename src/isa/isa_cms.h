@@ -17,18 +17,18 @@
 //   2x2  W  SAA1099 #2 (right pair) data
 //   2x3  W  SAA1099 #2 (right pair) address
 //   2x4  R  always 0x7F -- fixed identification byte
-//   2x6  W  CT-1302 detection trigger
-//   2x7  W  CT-1302 detection trigger
-//   2xA  R  CT-1302 signature readback
-//   2xB  R  CT-1302 signature readback
+//   2x6  W  CT-1302 detection latch
+//   2x7  W  CT-1302 detection latch
+//   2xA  R  CT-1302 detection latch readback
+//   2xB  R  CT-1302 detection latch readback
 //
-// Detection: software pokes 2x6 (or 2x7), then polls 2xA (or 2xB), which
-// answers with the fixed CT-1302 signature 0xAA. Port 2x4 independently
-// reads 0x7F. Creative's own CMSDRV 3.20B does exactly this -- it writes
-// 0x01 then 0x00 to 2x6 and polls 2xA for 0xAA up to 0x40 times -- so
-// the signature is a constant, NOT an echo of the byte written. (Some
-// emulators model 2xA as a plain write/read-back latch; that only works
-// for probes that happen to write 0xAA themselves.)
+// Detection: one latch, written at 2x6 or 2x7 and read back at 2xA or
+// 2xB. Port 2x4 independently reads 0x7F. Taken from Creative's own
+// software (disassembled):
+//   TESTCARD.EXE 1.00  out 2x7 <- 5Ah, in 2xA, must be 5Ah; later
+//                      out 2x6 <- (x xor 5Ah), in 2xA, must match.
+//   CMSDRV.COM 3.10    out 2x7 <- checksum of its own code, in 2xB,
+//                      must be A0h.
 //
 // The SAA1099s themselves are write-only.
 //
@@ -45,6 +45,7 @@
 #include <cereal/cereal.hpp>
 #include <spdlog/spdlog.h>
 #include <cstdint>
+#include <vector>
 
 namespace bench {
 
@@ -58,6 +59,9 @@ public:
 
     // Attach the host audio sink. Not owned, not serialized.
     void connect_audio(CMSAudio* audio) { audio_ = audio; }
+
+    // Tests: record every sample pair the card produces, in order.
+    void capture_to(std::vector<CMSRing::Frame>* out) { capture_ = out; }
 
     // --- Component overrides (clocked by ISA_Bus) ---
     void power_on() override { on_power_on(); }
@@ -87,12 +91,16 @@ public:
             int32_t l0 = 0, r0 = 0, l1 = 0, r1 = 0;
             saa_[0].tick_sample(l0, r0);
             saa_[1].tick_sample(l1, r1);
-            if (audio_) {
-                // Sum both chips. Full scale is 32767*6*2; the audio
-                // thread applies the matching scale factor.
-                audio_->push((int16_t)clamp16((l0 + l1) / 2),
-                             (int16_t)clamp16((r0 + r1) / 2));
-            }
+            // Sum both chips and bring the result into 16 bits. Each
+            // chip peaks at 6 voices of up to 32767, so the sum peaks
+            // at 32767*12; dividing by 12 uses the whole int16 range
+            // without clipping. The audio thread scales by 1/32767.
+            int16_t l = (int16_t)clamp16((l0 + l1) / 12);
+            int16_t r = (int16_t)clamp16((r0 + r1) / 12);
+            if (audio_)
+                audio_->push(l, r);
+            if (capture_)
+                capture_->push_back(CMSRing::Frame{l, r});
         }
         return UINT64_MAX;
     }
@@ -103,7 +111,7 @@ public:
     void on_power_on() override {
         saa_[0].reset();
         saa_[1].reset();
-        detect_armed_ = false;
+        detect_latch_ = 0xFF;
         xtal_acc_ = 0;
         sample_acc_ = 0;
     }
@@ -123,9 +131,8 @@ public:
             break;
         case 0xA:
         case 0xB:
-            // The CT-1302 answers with a fixed signature once poked,
-            // not with the byte that was written.
-            v = detect_armed_ ? CT1302_SIGNATURE : 0xFF;
+            // The byte last written to 2x6/2x7.
+            v = detect_latch_;
             break;
         default:
             // The SAA1099s are write-only; the bus floats high.
@@ -147,8 +154,7 @@ public:
         case 0x3: saa_[1].control_w(val); break;
         case 0x6:
         case 0x7:
-            // Any write arms the signature readback at 2xA/2xB.
-            detect_armed_ = true;
+            detect_latch_ = val;
             break;
         default:
             break;
@@ -164,7 +170,7 @@ public:
     void card_save(cereal::BinaryOutputArchive& ar) override { serialize(ar); }
     void card_load(cereal::BinaryInputArchive& ar) override { serialize(ar); }
     template <class Archive> void serialize(Archive& ar) {
-        ar(base_, detect_armed_, xtal_acc_, sample_acc_);
+        ar(base_, detect_latch_, xtal_acc_, sample_acc_);
         saa_[0].serialize(ar);
         saa_[1].serialize(ar);
     }
@@ -175,9 +181,6 @@ private:
     // Both SAA1099s run at half the bus oscillator.
     static constexpr uint32_t XTAL_HZ = ISA_Bus::OSC_HZ / 2;  // 7159090
 
-    // Fixed CT-1302 identification byte read back at 2xA / 2xB.
-    static constexpr uint8_t CT1302_SIGNATURE = 0xAA;
-
     static int32_t clamp16(int32_t v) {
         return (v < -32768) ? -32768 : (v > 32767) ? 32767 : v;
     }
@@ -185,10 +188,11 @@ private:
     std::string name_{"Game Blaster"};
     uint16_t base_;
     SAA1099 saa_[2];          // [0] = ports 2x0/2x1, [1] = ports 2x2/2x3
-    bool detect_armed_ = false;     // CT-1302 poked via 2x6/2x7
+    uint8_t detect_latch_ = 0xFF;   // CT-1302 latch: written 2x6/2x7, read 2xA/2xB
     uint64_t xtal_acc_ = 0;   // Hz accumulator for the 7.159 MHz clock
     uint32_t sample_acc_ = 0; // chip cycles toward the next sample
     CMSAudio* audio_ = nullptr;
+    std::vector<CMSRing::Frame>* capture_ = nullptr;
     bool io_log_ = false;
 };
 

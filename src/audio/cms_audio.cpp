@@ -52,9 +52,9 @@ static void cms_audio_callback(ma_device* device, void* output,
     const float base_step = (float)CMS_SAMPLE_RATE / (float)impl->sample_rate;
     const float step = base_step * (1.0f + DRC_MAX_SKEW * error);
 
-    // The chip sums 6 channels of up to 32767, and two chips are summed
-    // into each frame, so full scale is 32767 * 6 * 2.
-    constexpr float SCALE = 1.0f / (32767.0f * 6.0f * 2.0f);
+    // The card already divides the 12-voice sum by 12 to fit int16
+    // (see ISA_CMS::advance), so frames are full-scale at 32767.
+    constexpr float SCALE = 1.0f / 32767.0f;
 
     for (ma_uint32 i = 0; i < frame_count; ++i) {
         if (!impl->primed) {
@@ -82,8 +82,10 @@ static void cms_audio_callback(ma_device* device, void* output,
             }
         }
 
-        out[i * 2 + 0] = l * SCALE * CMS_VOLUME;
-        out[i * 2 + 1] = r * SCALE * CMS_VOLUME;
+        l *= SCALE * CMS_VOLUME;
+        r *= SCALE * CMS_VOLUME;
+        out[i * 2 + 0] = (l < -1.0f) ? -1.0f : (l > 1.0f) ? 1.0f : l;
+        out[i * 2 + 1] = (r < -1.0f) ? -1.0f : (r > 1.0f) ? 1.0f : r;
     }
 
     // Periodic health report -- only logs when something went wrong.

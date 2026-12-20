@@ -158,7 +158,16 @@ void IC_8284A::run(std::stop_token stop) {
             auto target = pace_anchor + std::chrono::duration_cast<wall_clock::duration>(
                 std::chrono::duration<double>((clk_cycles_ - pace_base) / kClkHz));
             auto now = wall_clock::now();
-            if (now < target) {
+            if (target - now > std::chrono::milliseconds(50)) {
+                // Far ahead: the throttle was just switched on after
+                // running faster than real time. A normal wait is at
+                // most one quantum, so start pacing from here instead
+                // of stalling until the wall clock catches up (a stall
+                // that long also trips the scheduler's debugger-freeze
+                // detector and pauses the CPU).
+                pace_anchor = now;
+                pace_base = clk_cycles_;
+            } else if (now < target) {
                 while (wall_clock::now() < target) { /* spin */ }
             } else if (now - target > std::chrono::milliseconds(50)) {
                 // Fell far behind (debugger pause, heavy scene, throttle

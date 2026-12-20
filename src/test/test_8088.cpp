@@ -23,6 +23,7 @@
 #include "isa/isa_ram.h"
 #include "isa/serial_mouse.h"
 #include "test_keyboard.h"
+#include "test_cms_catchup.h"
 #include "core/signal.h"
 #include "core/callback_component.h"
 #include "core/fiber_component.h"
@@ -159,6 +160,13 @@ int main() {
     spdlog::set_level(spdlog::level::info);
     spdlog::info("=== 8088 Test Bench ===");
     spdlog::info("ASM_TEST_DIR: {}", ASM_TEST_DIR);
+
+    // Game Blaster audio under catch-up clocking. Drives its own bare
+    // ISA bus, so it runs before the board exists.
+    spdlog::info("--- cms_catchup ---");
+    const bool cms_catchup_ok = test_cms_catchup();
+    if (!cms_catchup_ok)
+        spdlog::error("  FAIL cms_catchup");
 
     // Test list -- names correspond to test_<name>.asm / test_<name>.bin.
     // Expected results are parsed from @name / @expect tags in the asm files.
@@ -415,6 +423,10 @@ int main() {
         }
         if (pass) ++passed; else ++failed;
     }
+
+    // Not an .asm test: Game Blaster audio under catch-up clocking
+    // (ran at the top of main).
+    if (cms_catchup_ok) ++passed; else ++failed;
 
     spdlog::info("=== Results: {} passed, {} failed ===", passed, failed);
 #else
