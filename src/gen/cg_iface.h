@@ -19,11 +19,16 @@ struct Entry {
     PermFn fn;
 };
 
-// The DLL exports these two functions (C linkage).
-//   cg_table: its compiled permutations.
-//   cg_init:  give it the component objects (in scheduler order), the call
-//             thunks for the same indices, and the signal level array.
+// The DLL exports these functions (C linkage).
+//   cg_table:  its compiled permutations.
+//   cg_init:   give it the component objects (in scheduler order), the call
+//              thunks for the same indices, the signal level array, and for
+//              each bidir block its direction function pointer and context
+//              (used for blocks whose direction logic is not inlined).
+//   cg_select: this cycle's permutation, from every block's direction.
 using TableFn = const Entry* (*)(int* count);
-using InitFn = void (*)(bench::Component* const* comps, const Thunk* thunks, void* levels);
+using InitFn = void (*)(bench::Component* const* comps, const Thunk* thunks, void* levels,
+                        void* const* dir_fns, void* const* dir_ctxs);
+using SelectFn = uint64_t (*)();
 
 }  // namespace cg

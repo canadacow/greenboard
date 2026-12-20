@@ -45,7 +45,8 @@ void IC_74S373::install(Socket& socket) {
         Pin d4{d_.base+4}, d5{d_.base+5}, d6{d_.base+6}, d7{d_.base+7};
         declare_bidir_block({d0, d1, d2, d3, d4, d5, d6, d7},
                             BidirDir::HiZ | BidirDir::Input,
-                            [this]() { return pins_.le.level() == Level::High ? BidirDir::Input : BidirDir::HiZ; });
+                            [this]() { return dir_d(pins_); });
+        cg_dir("dir_d");
     }
 }
 

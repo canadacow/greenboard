@@ -77,8 +77,19 @@ Results, `bench_8088`, unthrottled:
 | Compiled, glue and latch chips inlined (20 types) | 8.04 - 8.07 |
 | Compiled, big chips inlined too, one copy per chip | 8.25 - 8.26 |
 | Same, big chips inlined into every ordering        | 8.27 - 8.39 |
+| + rdtsc debugger check every 256 cycles            | 8.54 - 8.65 |
+| + permutation selection compiled                   | 10.39 - 10.43 |
 
-Profile of the last row (1,393 samples of the clock thread): compiled
+Compiled permutation selection: 15 direction lambdas across 9 chips now
+call an inline `dir_x(const Pins&)` member in the chip's header, tagged
+with `cg_dir("dir_x")`. The generated code's `cg_select()` computes the
+permutation with those inlined (19 of the test bench's 24 blocks); the 5
+that stay pointer calls belong to the 8088, the ISA bus and the board.
+`Scheduler::kCgVerifySelect = true` computes the permutation both ways
+every cycle and exits on a mismatch; it ran clean over `test_8088`.
+
+Profile of the "big chips inlined into every ordering" row, before the
+last two changes (1,393 samples of the clock thread): compiled
 orderings about 54% (estimated: the DLL has no symbols, so this is the
 unsymbolized remainder), permutation selection about 25%
 (`Scheduler::evaluate` 15.4% plus the direction lambdas 9.4%), 8088 about
@@ -156,7 +167,8 @@ Limits:
 Limits of this data:
 
 - Sample share is not removable share. The rdtsc debugger check shows 2.6%
-  of samples, and removing it was measured earlier as worth 0%. Only
+  of samples, and removing it was measured earlier as worth 0% (that no
+  longer holds with the compiled DAG; see "Looked at and ruled out"). Only
   serialized work pays: dependent load chains, loop-carried dependencies,
   mispredicted branches.
 - The window started 30 s after launch and included AUTOEXEC HostFS
@@ -287,4 +299,9 @@ The same question applies to the 74S373 and 74S175.
   near the top of its per-cycle function.
 - **74LS02, 74S08, 74S04, 74S175.** Straight-line code. The 74S175's only
   branches are on its clock edge.
-- **rdtsc debugger check.** Measured earlier as free.
+- **rdtsc debugger check.** Measured earlier as free, on the interpreted
+  scheduler. Re-measured 2026-12-20 on the compiled DAG: checking every 256
+  cycles instead of every cycle took `bench_8088` from 8.27 - 8.35 MHz (5
+  runs) to 8.54 - 8.65 MHz (5 runs), about +3.3%. The two sets were run
+  back to back, not interleaved. The every-256 check is now in
+  `Scheduler::evaluate`.

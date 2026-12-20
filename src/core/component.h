@@ -138,6 +138,14 @@ public:
         void* dir_ctx = nullptr;
         std::shared_ptr<void> dir_owner;  // keeps dir_ctx alive
 
+        // Compiled DAG: name of a public member of the owning chip,
+        // `BidirDir NAME(const Pins&)`, defined inline in its header, that
+        // computes this same direction. Set with cg_dir() right after
+        // declaring the block; the direction lambda should just call it
+        // with pins_ so there is one definition. Null: the compiled code
+        // calls dir_fn through a pointer.
+        const char* cg_dir = nullptr;
+
         template<class F>
         void set_direction(F&& f) {
             using Fn = std::decay_t<F>;
@@ -167,6 +175,10 @@ public:
     void declare_bidir_block(std::initializer_list<Pin> pins, F&& dir_fn) {
         declare_bidir_block(pins, BidirDir::Input | BidirDir::Output, std::forward<F>(dir_fn));
     }
+
+    // Name the inline direction member for the block just declared (see
+    // BidirBlock::cg_dir). Only for chips that use BENCH_CG_PINS.
+    void cg_dir(const char* member_name) { bidir_blocks_.back().cg_dir = member_name; }
 
     // Paired bidir block with explicit possible states.
     // out_pins driven when direction()=Output, in_pins driven when Input.

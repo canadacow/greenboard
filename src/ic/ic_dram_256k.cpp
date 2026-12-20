@@ -74,8 +74,9 @@ void IC_DRAM_256K::install(std::vector<Socket>& bank0, std::vector<Socket>& bank
         std::initializer_list<Pin>(md_pins.data(), md_pins.data() + md_pins.size()),
         BidirDir::Input | BidirDir::Output,
         [this]() {
-            return pins_.we.level() == Level::Low ? BidirDir::Input : BidirDir::Output;
+            return dir_md(pins_);
         });
+    cg_dir("dir_md");
 }
 
 void IC_DRAM_256K::on_power_on() {

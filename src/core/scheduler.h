@@ -162,6 +162,12 @@ public:
     // Set false to never compile (A/B testing).
     static constexpr bool kUseCompiledDag = true;
 
+    // Set true to compute the permutation both ways every cycle and exit
+    // if they ever differ (checks the chips' inline direction members
+    // against their lambdas). Direction functions run twice per cycle
+    // while this is on.
+    static constexpr bool kCgVerifySelect = false;
+
 private:
     static std::string cg_type_name(const Component* c) {
         std::string s = typeid(*c).name();   // MSVC: "class bench::IC_74S04<43>"
@@ -178,6 +184,7 @@ private:
         for (int i = 0; i < static_cast<int>(evals_.size()); ++i)
             eval_index_[evals_[i]] = i;
         cg_.reset();
+        cg_select_ = nullptr;
 #ifndef BENCH_PIN_VALIDATION
         if (!kUseCompiledDag) {
             spdlog::info("[CG] compiled DAG disabled (kUseCompiledDag)");
@@ -197,8 +204,21 @@ private:
             k.thunk = ci.direct ? ci.direct : &cg_virtual_thunk;
             comps.push_back(std::move(k));
         }
+        // Bidir block directions, in the order evaluate() walks them.
+        std::vector<CgRuntime::Dir> dirs;
+        for (size_t i = 0; i < bidir_refs_.size(); ++i) {
+            const auto& ref = bidir_refs_[i];
+            CgRuntime::Dir d;
+            d.comp = eval_index_.at(ref.comp);
+            if (ref.block->cg_dir) d.member = ref.block->cg_dir;
+            d.weight = dir_entries_[i].weight;
+            d.fn = reinterpret_cast<void*>(dir_entries_[i].fn);
+            d.ctx = dir_entries_[i].ctx;
+            dirs.push_back(std::move(d));
+        }
         cg_ = std::make_unique<CgRuntime>();
-        cg_->start(std::move(comps));
+        cg_->start(std::move(comps), std::move(dirs));
+        cg_select_ = cg_->select();
 #endif
     }
 
@@ -375,8 +395,9 @@ public:
         #if 1
         // Auto-pause on VS debugger resume: if wall time between two cycles
         // exceeds ~50ms worth of TSC ticks, a debugger must have frozen us.
-        // __rdtsc() is ~1 cycle, so this is essentially free.
-        {
+        // __rdtsc() is tens of core cycles, so only look every 256 CLK
+        // cycles (about 40 us of emulated time, far below the threshold).
+        if ((++dbg_tsc_tick_ & 0xFF) == 0) {
             uint64_t now = __rdtsc();
             if (dbg_last_tsc_ && (now - dbg_last_tsc_) > dbg_tsc_threshold_) [[unlikely]]
                 paused_.store(true, std::memory_order_relaxed);
@@ -399,12 +420,25 @@ public:
         }
         // BidirDir >> 1 is the digit (1, 2, 4 -> 0, 1, 2). Each term uses a
         // precomputed weight, so the terms do not depend on each other.
+        // Once the compiled code is loaded it does the same sum with the
+        // chips' direction logic inlined (cg_select_).
+        if (cg_ && cg_->poll()) [[unlikely]] {
+            cg_refresh_slots();
+            cg_select_ = cg_->select();
+        }
         uint64_t perm = 0;
-        {
+        if (cg_select_ && !kCgVerifySelect) [[likely]] {
+            perm = cg_select_();
+        } else {
             const DirEntry* de = dir_entries_.data();
             const DirEntry* const de_end = de + dir_entries_.size();
             for (; de != de_end; ++de)
                 perm += uint64_t(uint8_t(de->fn(de->ctx)) >> 1) * de->weight;
+            if (kCgVerifySelect && cg_select_ && cg_select_() != perm) {
+                spdlog::critical("[CG] compiled permutation selection disagrees: {} vs {}",
+                                 cg_select_(), perm);
+                std::_Exit(3);
+            }
         }
 
         // Perm -> plan cache. A single-entry cache misses constantly: the
@@ -412,7 +446,6 @@ public:
         // T-states (AD/245 directions flip per T-state), so cache the last
         // plan per hash slot. 16 direct-mapped entries capture the whole
         // rotation; misses fall through to the map.
-        if (cg_ && cg_->poll()) [[unlikely]] cg_refresh_slots();
         PermSlot& slot = perm_cache_[perm & (PERM_CACHE_SIZE - 1)];
         if (slot.flat == nullptr || slot.perm != perm) [[unlikely]] {
             WavePlan& plan = plan_for(perm);
@@ -577,6 +610,7 @@ private:
     uint16_t          dbg_over_sp_ = 0;
     uint32_t          dbg_break_addr_ = UINT32_MAX;
     uint64_t          dbg_last_tsc_ = 0;
+    uint32_t          dbg_tsc_tick_ = 0;
     // ~50ms at 3GHz = 150M ticks. Conservative -- any cycle gap this large
     // means a debugger froze us (normal cycle is ~600 ticks at 4.77MHz).
     uint64_t          dbg_tsc_threshold_ = 150'000'000;
@@ -693,6 +727,7 @@ private:
 
     // Compiled DAG state (see cg_setup).
     std::unique_ptr<CgRuntime> cg_;
+    cg::SelectFn cg_select_ = nullptr;
     std::unordered_map<const Component*, int> eval_index_;
 public:
     uint64_t current_perm() const { return current_perm_; }

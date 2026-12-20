@@ -158,6 +158,18 @@ public:
         }
     }
 
+    // Direction of the D0-D7 block (see install()). Inlined by compiled
+    // DAG code; the direction lambda calls it with pins_.
+    __forceinline BidirDir dir_data(const Pins& p) const {
+        if (p.rd.level() == Level::Low && p.cs.level() == Level::Low)
+            return BidirDir::Output;
+        if (p.inta.level() == Level::Low)
+            return BidirDir::Output;
+        if (p.wr.level() == Level::Low && p.cs.level() == Level::Low)
+            return BidirDir::Input;
+        return BidirDir::HiZ;
+    }
+
 protected:
     void on_power_on() override;
     void on_cycle(Fiber /*caller*/) override { eval(pins_); }

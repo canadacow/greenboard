@@ -81,6 +81,12 @@ public:
         update_outputs(p);
     }
 
+    // Direction of the D0-D7 block (see install()). Inlined by compiled
+    // DAG code; the direction lambda calls it with pins_.
+    __forceinline BidirDir dir_d(const Pins& p) const {
+        return p.le.level() == Level::High ? BidirDir::Input : BidirDir::HiZ;
+    }
+
 private:
     __forceinline void update_outputs(const Pins& p) {
         bool oe_low = p.oe.level() == Level::Low;

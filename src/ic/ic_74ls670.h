@@ -114,6 +114,12 @@ public:
         }
     }
 
+    // Direction of the Q0-Q3 block (see install()). Inlined by compiled
+    // DAG code; the direction lambda calls it with pins_.
+    __forceinline BidirDir dir_q(const Pins& p) const {
+        return (dma_output_ || p.re.level() == Level::Low) ? BidirDir::Output : BidirDir::HiZ;
+    }
+
 private:
     Pins pins_{};
 

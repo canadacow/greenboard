@@ -92,6 +92,15 @@ public:
         }
     }
 
+    // Direction of the D0-D7 block (see install()). Inlined by compiled
+    // DAG code; the direction lambda calls it with pins_.
+    __forceinline BidirDir dir_data(const Pins& p) const {
+        for (int b = 0; b < 5; ++b)
+            if (p.bank[b].cs.level() == Level::Low)
+                return BidirDir::Output;
+        return BidirDir::HiZ;
+    }
+
 private:
     __forceinline uint16_t read_address(const Pins& p) const {
         uint16_t addr = 0;

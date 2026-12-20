@@ -190,6 +190,45 @@ public:
         hlda_prev_ = p.hlda.level();
     }
 
+    // Bidir block directions (see install() for what each block covers
+    // and why). Inlined by compiled DAG code; the direction lambdas call
+    // these with pins_.
+
+    // ~IOR/~IOW
+    __forceinline BidirDir dir_iorw(const Pins& /*p*/) const {
+        return is_dma_active() ? BidirDir::Output : BidirDir::Input;
+    }
+    // ~CS
+    __forceinline BidirDir dir_cs(const Pins& /*p*/) const {
+        return (state_ != State::SI) ? BidirDir::HiZ : BidirDir::Input;
+    }
+    // HRQ, ~EOP
+    __forceinline BidirDir dir_hrq_eop(const Pins& /*p*/) const {
+        return state_ == State::BusRequested ? BidirDir::Output : BidirDir::HiZ;
+    }
+    // ADSTB, AEN
+    __forceinline BidirDir dir_adstb_aen(const Pins& /*p*/) const {
+        return is_dma_active() ? BidirDir::Output : BidirDir::HiZ;
+    }
+    // A0-A7
+    __forceinline BidirDir dir_addr(const Pins& /*p*/) const {
+        // BusRequested falls through to S1 (drives addr) in the same cycle.
+        return (is_dma_active() || state_ == State::BusRequested)
+            ? BidirDir::Output : BidirDir::Input;
+    }
+    // DB0-DB7
+    __forceinline BidirDir dir_data(const Pins& p) const {
+        // BusRequested falls through to S1 (drives upper addr on DB).
+        if (state_ == State::S1 || state_ == State::BusRequested) return BidirDir::Output;
+        if (is_dma_active()) return BidirDir::HiZ;  // async read during DMA
+        return (p.cs.level() == Level::Low && p.ior.level() == Level::Low)
+            ? BidirDir::Output : BidirDir::Input;
+    }
+    // ~MEMR/~MEMW
+    __forceinline BidirDir dir_memrw(const Pins& /*p*/) const {
+        return is_dma_active() ? BidirDir::Output : BidirDir::HiZ;
+    }
+
 private:
     void on_reset(const Pins& p) {
         command_ = 0;

@@ -112,14 +112,10 @@ void IC_74S245::install(Socket& socket) {
         {b0, b1, b2, b3, b4, b5, b6, b7},   // in_pins  (B drives when A->B)
         BidirDir::HiZ | BidirDir::Input | BidirDir::Output,
         [this]() -> BidirDir {
-            // Commit pending direction from bus controller.
-            driving_ = pending_driving_;
-            switch (driving_) {
-                case Driving::A: return BidirDir::Output;  // B->A: A is output
-                case Driving::B: return BidirDir::Input;   // A->B: B is output
-                default:         return BidirDir::HiZ;
-            }
+            // Commit pending direction from bus controller (in dir_ab).
+            return dir_ab(pins_);
         });
+    cg_dir("dir_ab");
 }
 
 // Never call release() -- single-driver signal pool means release clobbers

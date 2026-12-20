@@ -61,12 +61,8 @@ void IC_ROM_40K::install(Socket& u29, Socket& u30, Socket& u31, Socket& u32, Soc
     declare_bidir_block({pins_.d[0], pins_.d[1], pins_.d[2], pins_.d[3],
                          pins_.d[4], pins_.d[5], pins_.d[6], pins_.d[7]},
                         BidirDir::HiZ | BidirDir::Output,
-                        [this]() {
-                            for (int b = 0; b < 5; ++b)
-                                if (pins_.bank[b].cs.level() == Level::Low)
-                                    return BidirDir::Output;
-                            return BidirDir::HiZ;
-                        });
+                        [this]() { return dir_data(pins_); });
+    cg_dir("dir_data");
 }
 
 void IC_ROM_40K::on_power_on() {

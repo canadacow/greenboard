@@ -58,7 +58,8 @@ void IC_74LS670::install(Socket& socket) {
     // When ~RE=High, outputs are tri-stated (HiZ) -- no DAG dependency.
     declare_bidir_block({pins_.q[0], pins_.q[1], pins_.q[2], pins_.q[3]},
                         BidirDir::HiZ | BidirDir::Output,
-                        [this]() { return (dma_output_ || pins_.re.level() == Level::Low) ? BidirDir::Output : BidirDir::HiZ; });
+                        [this]() { return dir_q(pins_); });
+    cg_dir("dir_q");
 }
 
 void IC_74LS670::on_power_on() {

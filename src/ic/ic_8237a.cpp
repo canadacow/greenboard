@@ -113,12 +113,14 @@ void IC_8237A::install(Socket& socket) {
     // ~IOR/~IOW: Input during CPU mode, Output during DMA (IO transfers).
     declare_bidir_block({pins_.ior, pins_.iow},
         BidirDir::Input | BidirDir::Output,
-        [this]() { return is_dma_active() ? BidirDir::Output : BidirDir::Input; });
+        [this]() { return dir_iorw(pins_); });
+    cg_dir("dir_iorw");
     // ~CS: Input during CPU mode (for register programming), HiZ during DMA
     // to break DAG cycle (U35 -> DACK/addr -> decode chain -> U66 -> ~DMA_CS -> U35).
     declare_bidir_block({pins_.cs},
         BidirDir::Input | BidirDir::HiZ,
-        [this]() { return (state_ != State::SI) ? BidirDir::HiZ : BidirDir::Input; });
+        [this]() { return dir_cs(pins_); });
+    cg_dir("dir_cs");
     declare_async_input(pins_.clk);   // DCLK: clock input, no combinational dependency
     declare_async_input(pins_.ready); // READY: sampled during S3, no combinational path
     declare_input(pins_.reset);
@@ -140,7 +142,8 @@ void IC_8237A::install(Socket& socket) {
     // (U35 HRQ -> U99 -> U52 -> CEN -> U5 -> ... -> U6-8288 -> U35).
     declare_bidir_block({pins_.hrq, pins_.eop},
         BidirDir::HiZ | BidirDir::Output,
-        [this]() { return state_ == State::BusRequested ? BidirDir::Output : BidirDir::HiZ; });
+        [this]() { return dir_hrq_eop(pins_); });
+    cg_dir("dir_hrq_eop");
     // DACKs, ADSTB, AEN: Output during active DMA transfers.
     // DACKs are always driven (High=inactive, Low=active). ADSTB and AEN
     // are only driven during DMA transfers.
@@ -148,7 +151,8 @@ void IC_8237A::install(Socket& socket) {
         declare_output(pins_.dack[i]);
     declare_bidir_block({pins_.adstb, pins_.aen},
         BidirDir::HiZ | BidirDir::Output,
-        [this]() { return is_dma_active() ? BidirDir::Output : BidirDir::HiZ; });
+        [this]() { return dir_adstb_aen(pins_); });
+    cg_dir("dir_adstb_aen");
 
     // Address pins: input during CPU I/O (register select), output only during
     // DMA transfer.  No declare_input -- the bidir block handles Input direction.
@@ -159,9 +163,9 @@ void IC_8237A::install(Socket& socket) {
         BidirDir::Input | BidirDir::Output,
         [this]() {
             // BusRequested falls through to S1 (drives addr) in the same cycle.
-            return (is_dma_active() || state_ == State::BusRequested)
-                ? BidirDir::Output : BidirDir::Input;
+            return dir_addr(pins_);
         });
+    cg_dir("dir_addr");
 
     // Data bus: output during CPU reads of DMA registers (~CS+~IOR active),
     // or S1 (upper addr on DB).  During DMA S2-S4 the 8237A reads device data
@@ -172,17 +176,16 @@ void IC_8237A::install(Socket& socket) {
         BidirDir::Input | BidirDir::Output | BidirDir::HiZ,
         [this]() {
             // BusRequested falls through to S1 (drives upper addr on DB).
-            if (state_ == State::S1 || state_ == State::BusRequested) return BidirDir::Output;
-            if (is_dma_active()) return BidirDir::HiZ;  // async read during DMA
-            return (pins_.cs.level() == Level::Low && pins_.ior.level() == Level::Low)
-                ? BidirDir::Output : BidirDir::Input;
+            return dir_data(pins_);
         });
+    cg_dir("dir_data");
 
     // ~MEMR/~MEMW: output during DMA transfers, HiZ otherwise.
     // No declare_input -- 8237A never reads these, only drives during DMA.
     declare_bidir_block({pins_.memr, pins_.memw},
         BidirDir::HiZ | BidirDir::Output,
-        [this]() { return is_dma_active() ? BidirDir::Output : BidirDir::HiZ; });
+        [this]() { return dir_memrw(pins_); });
+    cg_dir("dir_memrw");
 }
 
 // on_cycle / eval and everything the per-cycle path reaches (on_reset,

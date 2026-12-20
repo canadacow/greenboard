@@ -81,13 +81,19 @@ CgRuntime::~CgRuntime() {
     if (thread_.joinable()) thread_.join();
 }
 
-void CgRuntime::start(std::vector<Comp> comps) {
+void CgRuntime::start(std::vector<Comp> comps, std::vector<Dir> dirs) {
     comps_ = std::move(comps);
-    uint64_t sig = fnv(14695981039346656037ull, "cg-v2:" + std::to_string(exe_build_stamp()));
+    dirs_ = std::move(dirs);
+    uint64_t sig = fnv(14695981039346656037ull, "cg-v3:" + std::to_string(exe_build_stamp()));
     for (auto& c : comps_) {
         objs_.push_back(c.obj);
         thunks_.push_back(c.thunk);
         sig = fnv(sig, c.type + (c.is_pins ? "|p|" : "|c|") + c.pins + (c.noinline ? "|n;" : "|i;"));
+    }
+    for (auto& d : dirs_) {
+        dir_fns_.push_back(d.fn);
+        dir_ctxs_.push_back(d.ctx);
+        sig = fnv(sig, std::to_string(d.comp) + "|" + d.member + "|" + std::to_string(d.weight) + ";");
     }
 
     const fs::path root = CG_CACHE_DIR;
@@ -123,7 +129,7 @@ void CgRuntime::start(std::vector<Comp> comps) {
         }
         table_ = load(stem.string() + ".dll");
         known_ = std::move(known);
-        spdlog::info("[CG] {} compiled permutations loaded from cache", table_->size());
+        spdlog::info("[CG] {} compiled permutations loaded from cache", table_->perms.size());
     }
     if (!table_) spdlog::info("[CG] nothing compiled yet for this build; compiling as the machine runs");
 
@@ -184,7 +190,22 @@ std::string CgRuntime::generate(const Known& perms) const {
           << (c.noinline ? "__declspec(noinline) void c" : "__forceinline void c") << i
           << "(void* f) { ev(static_cast<T" << i << "*>(O[" << i << "]), P" << i << ", f, 0); }\n";
     }
-    f << "\n";
+    // Permutation selection: each block's direction, in scheduler order.
+    const int nd = static_cast<int>(dirs_.size());
+    f << "\nusing DirF = bench::Component::BidirDir (*)(void*);\n"
+      << "DirF DF[" << (nd ? nd : 1) << "];\n"
+      << "void* DC[" << (nd ? nd : 1) << "];\n\n"
+      << "uint64_t select() {\n    uint64_t perm = 0;\n";
+    for (int k = 0; k < nd; ++k) {
+        const Dir& d = dirs_[k];
+        f << "    perm += uint64_t(uint8_t(";
+        if (!d.member.empty() && comps_[d.comp].is_pins)
+            f << "static_cast<T" << d.comp << "*>(O[" << d.comp << "])->" << d.member << "(P" << d.comp << ")";
+        else
+            f << "DF[" << k << "](DC[" << k << "])";
+        f << ") >> 1) * " << d.weight << "ull;\n";
+    }
+    f << "    return perm;\n}\n\n";
     for (auto& [perm, order] : perms) {
         f << "void perm_" << perm << "(void* f) {\n";
         for (int idx : order) f << "    c" << idx << "(f);\n";
@@ -197,10 +218,12 @@ std::string CgRuntime::generate(const Known& perms) const {
     f << "};\n\n}  // namespace\n\n"
       << "extern \"C\" __declspec(dllexport) const cg::Entry* cg_table(int* count) {\n"
       << "    *count = " << perms.size() << ";\n    return table;\n}\n\n"
+      << "extern \"C\" __declspec(dllexport) uint64_t cg_select() { return select(); }\n\n"
       << "extern \"C\" __declspec(dllexport) void cg_init(bench::Component* const* comps,\n"
-      << "                                              const cg::Thunk* thunks, void* levels) {\n"
+      << "        const cg::Thunk* thunks, void* levels, void* const* dir_fns, void* const* dir_ctxs) {\n"
       << "    bench::SignalPool::levels = static_cast<bench::Level*>(levels);\n"
       << "    for (int i = 0; i < " << n << "; ++i) { O[i] = comps[i]; D[i] = thunks[i]; }\n"
+      << "    for (int i = 0; i < " << nd << "; ++i) { DF[i] = reinterpret_cast<DirF>(dir_fns[i]); DC[i] = dir_ctxs[i]; }\n"
       << "}\n";
     return f.str();
 }
@@ -255,13 +278,15 @@ const CgRuntime::Table* CgRuntime::load(const fs::path& dll) {
     HMODULE mod = ec ? nullptr : LoadLibraryW(copy.wstring().c_str());
     auto table_fn = mod ? reinterpret_cast<cg::TableFn>(GetProcAddress(mod, "cg_table")) : nullptr;
     auto init_fn = mod ? reinterpret_cast<cg::InitFn>(GetProcAddress(mod, "cg_init")) : nullptr;
-    if (!table_fn || !init_fn)
+    auto select_fn = mod ? reinterpret_cast<cg::SelectFn>(GetProcAddress(mod, "cg_select")) : nullptr;
+    if (!table_fn || !init_fn || !select_fn)
         fatal(fmt::format("could not load compiled DLL {} (Win32 error {})", native(dll), GetLastError()));
-    init_fn(objs_.data(), thunks_.data(), SignalPool::levels);
+    init_fn(objs_.data(), thunks_.data(), SignalPool::levels, dir_fns_.data(), dir_ctxs_.data());
     int count = 0;
     const cg::Entry* entries = table_fn(&count);
     auto t = std::make_unique<Table>();
-    for (int i = 0; i < count; ++i) (*t)[entries[i].perm] = entries[i];
+    t->select = select_fn;
+    for (int i = 0; i < count; ++i) t->perms[entries[i].perm] = entries[i];
     tables_.push_back(std::move(t));
     return tables_.back().get();
 }

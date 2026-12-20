@@ -95,6 +95,19 @@ private:
     enum class Driving driving_ = Driving::None;       // active (read by on_cycle)
     enum class Driving pending_driving_ = Driving::None; // staged (committed by bidir lambda)
 public:
+    // Direction of the paired A/B block (see install()). Inlined by
+    // compiled DAG code; the direction lambda calls it with pins_.
+    // Has a side effect: commits the staged direction.
+    __forceinline BidirDir dir_ab(const Pins& /*p*/) {
+        // Commit pending direction from bus controller.
+        driving_ = pending_driving_;
+        switch (driving_) {
+            case Driving::A: return BidirDir::Output;  // B->A: A is output
+            case Driving::B: return BidirDir::Input;   // A->B: B is output
+            default:         return BidirDir::HiZ;
+        }
+    }
+
     Driving driving() const { return driving_; }
     Driving pending() const { return pending_driving_; }
 

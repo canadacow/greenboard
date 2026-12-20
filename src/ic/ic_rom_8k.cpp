@@ -53,7 +53,8 @@ void IC_ROM_8K::install(Socket& socket) {
     declare_bidir_block({pins_.d[0], pins_.d[1], pins_.d[2], pins_.d[3],
                          pins_.d[4], pins_.d[5], pins_.d[6], pins_.d[7]},
                         BidirDir::HiZ | BidirDir::Output,
-                        [this]() { return pins_.cs.level() == Level::Low ? BidirDir::Output : BidirDir::HiZ; });
+                        [this]() { return dir_data(pins_); });
+    cg_dir("dir_data");
 }
 
 void IC_ROM_8K::on_power_on() {

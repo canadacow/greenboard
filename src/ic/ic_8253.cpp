@@ -71,12 +71,8 @@ void IC_8253::install(Socket& socket) {
         {pins_.data[0], pins_.data[1], pins_.data[2], pins_.data[3],
          pins_.data[4], pins_.data[5], pins_.data[6], pins_.data[7]},
         BidirDir::HiZ | BidirDir::Input | BidirDir::Output,
-        [this]() -> BidirDir {
-            if (pins_.cs.level() != Level::Low) return BidirDir::HiZ;
-            if (pins_.rd.level() == Level::Low) return BidirDir::Output;
-            if (pins_.wr.level() == Level::Low) return BidirDir::Input;
-            return BidirDir::HiZ;
-        });
+        [this]() -> BidirDir { return dir_data(pins_); });
+    cg_dir("dir_data");
 }
 
 // on_cycle logic and every helper it reaches (bus read/write, control word,

@@ -50,15 +50,8 @@ void IC_8259A::install(Socket& socket) {
         {pins_.d[0], pins_.d[1], pins_.d[2], pins_.d[3],
          pins_.d[4], pins_.d[5], pins_.d[6], pins_.d[7]},
         BidirDir::HiZ | BidirDir::Input | BidirDir::Output,
-        [this]() -> BidirDir {
-            if (pins_.rd.level() == Level::Low && pins_.cs.level() == Level::Low)
-                return BidirDir::Output;
-            if (pins_.inta.level() == Level::Low)
-                return BidirDir::Output;
-            if (pins_.wr.level() == Level::Low && pins_.cs.level() == Level::Low)
-                return BidirDir::Input;
-            return BidirDir::HiZ;
-        });
+        [this]() -> BidirDir { return dir_data(pins_); });
+    cg_dir("dir_data");
 }
 
 void IC_8259A::on_power_on() {

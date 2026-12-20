@@ -42,12 +42,22 @@ public:
         cg::Thunk thunk = nullptr;
     };
 
+    // One bidir block's direction, in scheduler order. The permutation is
+    // the sum over blocks of (direction >> 1) * weight.
+    struct Dir {
+        int comp = 0;           // index of the owning component
+        std::string member;     // inline `BidirDir member(const Pins&)`, or empty
+        uint64_t weight = 0;
+        void* fn = nullptr;     // BidirDir (*)(void*): used when member is empty
+        void* ctx = nullptr;
+    };
+
     CgRuntime();
     ~CgRuntime();
 
     // Load what is already compiled for this executable + board, then start
     // the compile worker. Call once, before the clock runs.
-    void start(std::vector<Comp> comps);
+    void start(std::vector<Comp> comps, std::vector<Dir> dirs);
 
     // ---- Clock thread only ----
 
@@ -65,10 +75,14 @@ public:
 
     cg::PermFn lookup(uint64_t perm, uint64_t order_hash) const {
         if (!table_) return nullptr;
-        auto it = table_->find(perm);
-        if (it == table_->end() || it->second.order_hash != order_hash) return nullptr;
+        auto it = table_->perms.find(perm);
+        if (it == table_->perms.end() || it->second.order_hash != order_hash) return nullptr;
         return it->second.fn;
     }
+
+    // Compiled permutation selection (every block's direction, inlined
+    // where the chip allows), or nullptr until the first compile lands.
+    cg::SelectFn select() const { return table_ ? table_->select : nullptr; }
 
     static uint64_t order_hash(const int* order, size_t n) {
         uint64_t h = 14695981039346656037ull;
@@ -77,7 +91,10 @@ public:
     }
 
 private:
-    using Table = std::unordered_map<uint64_t, cg::Entry>;
+    struct Table {
+        std::unordered_map<uint64_t, cg::Entry> perms;
+        cg::SelectFn select = nullptr;
+    };
     using Known = std::map<uint64_t, std::vector<int>>;
 
     void worker();
@@ -88,7 +105,9 @@ private:
     std::vector<Comp> comps_;
     std::vector<Component*> objs_;
     std::vector<cg::Thunk> thunks_;
-    std::filesystem::path dir_;     // cache directory for this exe + board
+    std::vector<Dir> dirs_;
+    std::vector<void*> dir_fns_, dir_ctxs_;
+    std::filesystem::path dir_;    // cache directory for this exe + board
     int next_ordinal_ = 0;
     int load_seq_ = 0;
 

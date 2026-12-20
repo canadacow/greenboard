@@ -197,6 +197,12 @@ public:
         bank.cas_prev = cas_cur;
     }
 
+    // Direction of the MD (DIN) block (see install()). Inlined by compiled
+    // DAG code; the direction lambda calls it with pins_.
+    __forceinline BidirDir dir_md(const Pins& p) const {
+        return p.we.level() == Level::Low ? BidirDir::Input : BidirDir::Output;
+    }
+
 private:
     __forceinline uint8_t read_address(const Pins& p) const {
         // 8 contiguous Level bytes -> 8-bit address mask.
