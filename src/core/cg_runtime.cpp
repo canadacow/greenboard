@@ -1,5 +1,9 @@
 #include "core/cg_runtime.h"
 #include "core/signal.h"
+// Not used here. Generated orderings are compiled from these headers, so
+// including them makes every one a build dependency of the executable:
+// editing any of them relinks it. check_sources_current() relies on that.
+#include "gen/cg_chips.h"
 
 #include <algorithm>
 #include <chrono>
@@ -48,6 +52,55 @@ std::string native(fs::path p) { return p.make_preferred().string(); }
     std::fprintf(stderr, "[CG] FATAL: %s\n", what.c_str());
     std::fflush(nullptr);
     std::_Exit(3);
+}
+
+// A compiled ordering inlines chip logic and reads chip objects that this
+// executable laid out. If a header it was compiled from has been edited
+// since the executable was built, the two disagree -- silently. So after
+// every compile, take the exact list of files the compiler read
+// (cl /sourceDependencies) and stop if any is newer than the executable.
+void check_sources_current(const fs::path& deps_json, const fs::path& dll) {
+    std::ifstream in(deps_json, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    const std::string j = ss.str();
+    std::vector<std::string> files;
+    size_t p = j.find("\"Includes\"");
+    if (p != std::string::npos) p = j.find('[', p);
+    if (p != std::string::npos) {
+        for (++p; p < j.size() && j[p] != ']'; ++p) {
+            if (j[p] != '"') continue;
+            std::string f;
+            for (++p; p < j.size() && j[p] != '"'; ++p) {
+                if (j[p] == '\\' && p + 1 < j.size()) ++p;
+                f += j[p];
+            }
+            files.push_back(f);
+        }
+    }
+    std::error_code ec;
+    if (files.empty()) {
+        fs::remove(dll, ec);
+        fatal("no include list in " + native(deps_json) +
+              "; cannot tell whether the sources match this executable");
+    }
+
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const auto built = fs::last_write_time(exe, ec);
+    std::string stale;
+    int count = 0;
+    for (auto& f : files) {
+        const auto t = fs::last_write_time(f, ec);
+        if (ec || t <= built) continue;
+        if (++count <= 8) stale += "\n  " + f;
+    }
+    if (count) {
+        fs::remove(dll, ec);
+        fatal(fmt::format("{} source file(s) were edited after this executable was built, so "
+                          "compiled orderings would not match it. Rebuild, then run again.{}",
+                          count, stale));
+    }
 }
 
 // Run a .cmd file hidden, at low priority; returns its exit code.
@@ -244,7 +297,7 @@ const CgRuntime::Table* CgRuntime::compile(const Known& perms) {
         cmd << "@echo off\r\n"
             << "call \"" << native(CG_VCVARS) << "\" >nul 2>&1\r\n"
             << "cl @\"" << native(CG_RSP) << "\" \"" << s << ".cpp\" /Fe:\"" << s << ".dll\" /Fo:\"" << s
-            << ".obj\" /Zi /Fd:\"" << s << ".vc.pdb\" /link /NOLOGO /INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF"
+            << ".obj\" /Zi /Fd:\"" << s << ".vc.pdb\" /sourceDependencies \"" << s << ".deps.json\" /link /NOLOGO /INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF"
             << " /PDB:\"" << s << ".pdb\" > \"" << s << ".log\" 2>&1\r\n"
             << "exit /b %errorlevel%\r\n";
     }
@@ -260,6 +313,7 @@ const CgRuntime::Table* CgRuntime::compile(const Known& perms) {
         fatal(fmt::format("compiling {} permutations failed (exit {}); full log: {}.log{}",
                           perms.size(), rc, s, errors));
     }
+    check_sources_current(s + ".deps.json", s + ".dll");
     const Table* t = load(s + ".dll");
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     spdlog::info("[CG] compiled {} permutations in {:.1f} s", perms.size(), secs);
