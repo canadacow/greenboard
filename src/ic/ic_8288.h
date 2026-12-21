@@ -237,6 +237,13 @@ private:
             }
             bus_hold_--;
             if (bus_hold_ == 2) {
+                // CEN is High: DMA_AEN has dropped, and U14's DIR pin is
+                // ~DMA_AEN, so it points from the 8288 to the X side again.
+                // Turned here it is ready when a cycle starting on this
+                // clock asserts its command on the next one. Left until
+                // that command, ~XMEMR falls a clock after ~MEMR and a ROM
+                // byte reaches the CPU after it has sampled.
+                xcvr_c_->set_driving(IC_74S245::Driving::B);
                 // B1: un-inhibit, re-assert commands, nudge transceivers.
                 // Not when the CPU is in T1 this very clock: that cycle's
                 // command asserts at its T2.

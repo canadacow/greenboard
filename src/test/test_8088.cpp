@@ -182,6 +182,7 @@ int main(int argc, char** argv) {
         "dma_refresh",
         "dma_prog_refresh",
         "card_read_refresh",
+        "rom_read_refresh",
         "mov",
         "rom",
         "io",
