@@ -132,7 +132,7 @@ private:
     IC_8284A* clk_gen_ = nullptr;
     SystemInfo sys_info_;
     std::string disk_a_path_;
-    bool dbg_visible_ = true;
+    bool dbg_visible_ = false;
 
 public:
     // Load request (render thread -> main thread)

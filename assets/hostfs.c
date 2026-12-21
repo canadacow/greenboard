@@ -2,7 +2,7 @@
  * hostfs.c -- DOS network redirector TSR (OpenWatcom, 16-bit small model).
  *
  * Hooks INT 2Fh/AH=11h and forwards file operations to the HostFS
- * ISA test card at ports 0xE0-0xE4.  The host side (C++20) does all
+ * ISA test card at ports 0x300-0x304.  The host side (C++20) does all
  * real filesystem work; this TSR just marshals DOS structures to/from
  * the card's port I/O protocol.
  *
@@ -25,11 +25,14 @@
 #pragma code_seg(BEGTEXT, CODE)
 
 /* ---- Card port protocol ---- */
-#define PORT_CMD    0xE0
-#define PORT_DATA   0xE1
-#define PORT_LEN_LO 0xE2
-#define PORT_LEN_HI 0xE3
-#define PORT_RESET  0xE4
+/* The card sits at 0x300-0x31F (prototype-card range). It cannot be
+ * below 0x200: the system board drives the data bus itself on every
+ * port read there. */
+#define PORT_CMD    0x300
+#define PORT_DATA   0x301
+#define PORT_LEN_LO 0x302
+#define PORT_LEN_HI 0x303
+#define PORT_RESET  0x304
 
 #define CMD_FINDFIRST 0x01
 #define CMD_FINDNEXT  0x02
@@ -474,7 +477,7 @@ static void _interrupt far int2f_handler(union INTPACK r)
     /* ---- Centralized drive determination (per EtherDFS) ----
      * Determine the drive BEFORE touching any DOS state.
      * Chain immediately if not our drive. */
-    outp(0xE5, subfn); /* diag: entered handler for this subfn */
+    outp(0x305,subfn); /* diag: entered handler for this subfn */
     sft = (struct sftstruct far *)MK_FP(r.w.es, r.w.di);
     fn1 = get_fn1();
 
@@ -482,10 +485,10 @@ static void _interrupt far int2f_handler(union INTPACK r)
         /* SFT-based ops: close, commit, read, write, lock, unlock, seek */
         reqdrv = sft->dev_info_word & 0x3F;
         /* diag: dump dev_info_word, reqdrv, our_drive */
-        outp(0xE6, (unsigned char)(sft->dev_info_word >> 8));
-        outp(0xE7, (unsigned char)(sft->dev_info_word & 0xFF));
-        outp(0xE8, reqdrv);
-        outp(0xE9, our_drive);
+        outp(0x306,(unsigned char)(sft->dev_info_word >> 8));
+        outp(0x307,(unsigned char)(sft->dev_info_word & 0xFF));
+        outp(0x308,reqdrv);
+        outp(0x309,our_drive);
     } else {
         switch (subfn) {
         case 0x1C: /* FindNext: drive from DTA at ES:DI */
@@ -645,20 +648,20 @@ static void _interrupt far int2f_handler(union INTPACK r)
         if (got > count) got = count;
         dta = get_dta();
         /* diag: DTA seg:off, DS (DGROUP), offset of our_drive */
-        outp(0xE5, 0xDD);
-        outp(0xE6, (unsigned char)(FP_SEG(dta) >> 8));
-        outp(0xE7, (unsigned char)(FP_SEG(dta) & 0xFF));
-        outp(0xE8, (unsigned char)(FP_OFF(dta) >> 8));
-        outp(0xE9, (unsigned char)(FP_OFF(dta) & 0xFF));
+        outp(0x305,0xDD);
+        outp(0x306,(unsigned char)(FP_SEG(dta) >> 8));
+        outp(0x307,(unsigned char)(FP_SEG(dta) & 0xFF));
+        outp(0x308,(unsigned char)(FP_OFF(dta) >> 8));
+        outp(0x309,(unsigned char)(FP_OFF(dta) & 0xFF));
         {
             unsigned short ds_val, drv_off;
             _asm { mov ds_val, ds }
             drv_off = FP_OFF((void far *)&our_drive);
-            outp(0xE5, 0xDE);
-            outp(0xE6, (unsigned char)(ds_val >> 8));
-            outp(0xE7, (unsigned char)(ds_val & 0xFF));
-            outp(0xE8, (unsigned char)(drv_off >> 8));
-            outp(0xE9, (unsigned char)(drv_off & 0xFF));
+            outp(0x305,0xDE);
+            outp(0x306,(unsigned char)(ds_val >> 8));
+            outp(0x307,(unsigned char)(ds_val & 0xFF));
+            outp(0x308,(unsigned char)(drv_off >> 8));
+            outp(0x309,(unsigned char)(drv_off & 0xFF));
         }
         for (i = 0; i < got; i++)
             dta[i] = card_read_byte();
@@ -809,12 +812,12 @@ static void _interrupt far int2f_handler(union INTPACK r)
 
     /* Should not reach here (drive was ours but unhandled subfn) -- chain */
 chain:
-    outp(0xE5, 0xFE); /* diag: chaining */
+    outp(0x305,0xFE); /* diag: chaining */
     _mvchain_intr((void far *)old_int2f);
     return;
 
 err:
-    outp(0xE5, 0xFD); /* diag: error return */
+    outp(0x305,0xFD); /* diag: error return */
     r.w.ax = 0x0005;   /* access denied */
     r.w.flags |= 1u;   /* CF */
 }
@@ -902,7 +905,7 @@ void main(void)
     union REGS regs;
     struct SREGS sregs;
 
-    cputs("HostFS redirector v0.6\r\n");
+    cputs("HostFS redirector v0.7\r\n");
 
     /* ---- Probe card before doing anything ---- */
     {
@@ -910,9 +913,9 @@ void main(void)
         card_reset();
         probe = card_exec(CMD_DISKINFO);
         if (probe != 1) {
-            cputs("ERROR: HostFS card not responding on port 0xE0\r\n");
-            cputs("  card_reset -> OUT 0xE4, 0\r\n");
-            cputs("  card_exec  -> OUT 0xE0, 0x09; IN 0xE0 = 0x");
+            cputs("ERROR: HostFS card not responding on port 0x300\r\n");
+            cputs("  card_reset -> OUT 0x304, 0\r\n");
+            cputs("  card_exec  -> OUT 0x300, 0x09; IN 0x300 = 0x");
             {
                 char hex[3];
                 hex[0] = "0123456789ABCDEF"[(probe >> 4) & 0xF];
@@ -980,7 +983,7 @@ void main(void)
     regs.x.dx = FP_OFF((void far *)int2f_handler);
     int86x(0x21, &regs, &regs, &sregs);
 
-    cputs("Drive E: -> HostFS (port 0xE0)\r\n");
+    cputs("Drive E: -> HostFS (port 0x300)\r\n");
 
     /* TSR: keep everything from PSP through end of DGROUP.
      * DGROUP (statics) is in a separate segment ABOVE the code.

@@ -29,6 +29,14 @@
 cpu 8086
 org 0x0100
 
+; Test card ports are above 0xFF, so they need the DX form.
+%macro card_out 1
+    push dx
+    mov dx, %1
+    out dx, al
+    pop dx
+%endmacro
+
 PPI_A   equ 0x60               ; 8255A Port A (keyboard scancode)
 PPI_B   equ 0x61               ; 8255A Port B (keyboard acknowledge)
 
@@ -83,27 +91,27 @@ mov al, 0xFD                    ; unmask IRQ1 only (clear bit 1)
 out 0x21, al
 
 ; =====================================================================
-; Enqueue "Hello world" scancodes via testcard port 0xFB.
+; Enqueue "Hello world" scancodes via testcard port 0x31B.
 ; Each character needs make + break. Shift keys for uppercase.
 ; H=0x23, e=0x12, l=0x26, o=0x18, space=0x39, w=0x11, r=0x13, d=0x20
 ; Left Shift make=0x2A, break=0xAA
 ; =====================================================================
 %macro KEY 1
     mov al, %1
-    out 0xFB, al            ; make
+    card_out 0x31B            ; make
     mov al, %1 | 0x80
-    out 0xFB, al            ; break
+    card_out 0x31B            ; break
 %endmacro
 
 %macro SHIFT_KEY 1
     mov al, 0x2A
-    out 0xFB, al            ; shift make
+    card_out 0x31B            ; shift make
     mov al, %1
-    out 0xFB, al            ; key make
+    card_out 0x31B            ; key make
     mov al, %1 | 0x80
-    out 0xFB, al            ; key break
+    card_out 0x31B            ; key break
     mov al, 0xAA
-    out 0xFB, al            ; shift break
+    card_out 0x31B            ; shift break
 %endmacro
 
 SHIFT_KEY 0x23              ; H
@@ -119,12 +127,12 @@ KEY 0x26                    ; l
 KEY 0x20                    ; d
 
 ; =====================================================================
-; Arm keyboard: signal readiness via testcard port 0xFC.
+; Arm keyboard: signal readiness via testcard port 0x31C.
 ; The TestKeyboard waits for this before delivering scancodes.
 ; =====================================================================
 sti
 mov al, 0x01
-out 0xFC, al                    ; arm keyboard (TestKeyboard starts delivering)
+card_out 0x31C                   ; arm keyboard (TestKeyboard starts delivering)
 
 mov bx, 8                       ; outer loop count
 .wait_outer:
@@ -211,10 +219,10 @@ irq1_handler:
     and al, 0x7F
     out PPI_B, al
 
-    ; Signal testcard that we processed this scancode (port 0xFD).
+    ; Signal testcard that we processed this scancode (port 0x31D).
     ; TestKeyboard uses this as the definitive ACK to send the next key.
     mov al, bl
-    out 0xFD, al
+    card_out 0x31D
 
     mov al, bl                  ; restore scancode
 

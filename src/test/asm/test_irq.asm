@@ -4,8 +4,8 @@
 ;
 ; ISA Test Card provides:
 ;   - 8259A PIC at ports 0x20-0x21
-;   - Test trigger port 0xF0: writing bit N raises IRQ N (drives High)
-;   - Test clear port 0xF1: writing bit N clears IRQ N (drives Low)
+;   - Test trigger port 0x310: writing bit N raises IRQ N (drives High)
+;   - Test clear port 0x311: writing bit N clears IRQ N (drives Low)
 ;   - Only ISA-bus IRQs available: IRQ2-IRQ7 (bits 2-7)
 ;
 ; Tests use IRQ3 (INT 11), IRQ4 (INT 12), IRQ5 (INT 13).
@@ -22,6 +22,14 @@
 ;
 cpu 8086
 org 0x0100
+
+; Test card ports are above 0xFF, so they need the DX form.
+%macro card_out 1
+    push dx
+    mov dx, %1
+    out dx, al
+    pop dx
+%endmacro
 
 mov ax, 0x0000
 mov ss, ax
@@ -65,7 +73,7 @@ mov al, 0xE7              ; unmask IRQ3 + IRQ4 (clear bits 3,4)
 out 0x21, al
 sti
 mov al, 0x10              ; trigger IRQ4 (bit 4)
-out 0xF0, al
+card_out 0x310
 nop
 nop
 nop
@@ -78,7 +86,7 @@ cli
 mov byte [0x05F0], 2
 mov word [0x0600], 0      ; order index = 0
 mov al, 0x18              ; trigger both IRQ3 and IRQ4 (bits 3,4)
-out 0xF0, al
+card_out 0x310
 sti
 nop
 nop
@@ -97,7 +105,7 @@ mov byte [0x05F0], 4
 mov al, 0xFF              ; mask all IRQs
 out 0x21, al
 mov al, 0x20              ; trigger IRQ5 (bit 5)
-out 0xF0, al
+card_out 0x310
 sti
 nop
 nop
@@ -126,7 +134,7 @@ out 0x21, al
 mov byte [0x05F0], 5
 sti
 mov al, 0x08              ; trigger IRQ3 (bit 3)
-out 0xF0, al
+card_out 0x310
 nop
 nop
 nop
@@ -149,7 +157,7 @@ out 0x21, al
 mov byte [0x05F0], 6
 sti
 mov al, 0x08              ; trigger IRQ3 (bit 3)
-out 0xF0, al
+card_out 0x310
 nop
 nop
 nop
@@ -176,7 +184,7 @@ mov byte [0x05F0], 7
 mov word [0x050C], 0x0000
 sti
 mov al, 0x08              ; trigger IRQ3 (bit 3)
-out 0xF0, al
+card_out 0x310
 nop
 nop
 nop
@@ -221,7 +229,7 @@ irq3_handler:
     inc bx
     mov [0x0600], bx
     mov al, 0x08
-    out 0xF1, al               ; clear IRQ3 line (bit 3)
+    card_out 0x311               ; clear IRQ3 line (bit 3)
     mov al, 0x20
     out 0x20, al               ; non-specific EOI
     jmp .irq3_done
@@ -229,7 +237,7 @@ irq3_handler:
 .irq3_phase5:
     ; Specific EOI for IRQ3: OCW2 = 0x63 (cmd=3, L=3)
     mov al, 0x08
-    out 0xF1, al               ; clear IRQ3 line
+    card_out 0x311               ; clear IRQ3 line
     mov al, 0x63
     out 0x20, al
     ; Read ISR
@@ -245,7 +253,7 @@ irq3_handler:
 .irq3_phase6:
     ; Auto-EOI: ISR should already be 0
     mov al, 0x08
-    out 0xF1, al               ; clear IRQ3 line
+    card_out 0x311               ; clear IRQ3 line
     mov al, 0x0B
     out 0x20, al
     in al, 0x20
@@ -260,12 +268,12 @@ irq3_handler:
     ; Nested: increment counter, EOI, STI, trigger IRQ4
     add word [0x050C], 1
     mov al, 0x08
-    out 0xF1, al               ; clear IRQ3 line
+    card_out 0x311               ; clear IRQ3 line
     mov al, 0x20
     out 0x20, al               ; EOI for IRQ3 first (so IRQ4 can nest)
     sti                        ; re-enable interrupts
     mov al, 0x10               ; trigger IRQ4 (bit 4)
-    out 0xF0, al
+    card_out 0x310
     nop
     nop
     nop
@@ -301,7 +309,7 @@ irq4_handler:
     ; IRQ4 fires test: mark success
     mov word [0x0500], 0x0001
     mov al, 0x10
-    out 0xF1, al               ; clear IRQ4 line (bit 4)
+    card_out 0x311               ; clear IRQ4 line (bit 4)
     mov al, 0x20
     out 0x20, al
     jmp .irq4_done
@@ -316,7 +324,7 @@ irq4_handler:
     inc bx
     mov [0x0600], bx
     mov al, 0x10
-    out 0xF1, al               ; clear IRQ4 line
+    card_out 0x311               ; clear IRQ4 line
     mov al, 0x20
     out 0x20, al
     jmp .irq4_done
@@ -325,7 +333,7 @@ irq4_handler:
     ; Nested: increment counter, EOI
     add word [0x050C], 1
     mov al, 0x10
-    out 0xF1, al               ; clear IRQ4 line
+    card_out 0x311               ; clear IRQ4 line
     mov al, 0x20
     out 0x20, al
     jmp .irq4_done
@@ -341,7 +349,7 @@ irq4_handler:
 irq5_handler:
     mov word [0x0506], 0xDEAD
     mov al, 0x20
-    out 0xF1, al               ; clear IRQ5 line (bit 5)
+    card_out 0x311               ; clear IRQ5 line (bit 5)
     mov al, 0x20
     out 0x20, al
     iret

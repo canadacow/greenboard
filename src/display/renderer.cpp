@@ -220,6 +220,8 @@ struct DxState {
     uint64_t last_cycles = 0;
     std::chrono::steady_clock::time_point last_time;
     double effective_mhz = 0.0;
+    uint64_t last_interp = 0;
+    double interp_pct = 0.0;    // cycles not yet running compiled code
 
     // Debugger
     Scheduler* scheduler = nullptr;
@@ -249,7 +251,7 @@ struct DxState {
     uint32_t mem_view_addr = 0;
 
     // System window
-    bool system_open = false;
+    bool system_open = true;
     std::string drive_a_path;
     std::string drive_b_path;
     std::string drive_a_loaded;  // path currently loaded in FDC drive 0
@@ -1708,6 +1710,12 @@ void DxState::render_overlay() {
             uint64_t cur = *clk_cycles;
             double delta = static_cast<double>(cur - last_cycles);
             effective_mhz = (delta / elapsed) / 1e6;
+            // Share of those cycles the interpreter ran. A rebuilt system
+            // has a new scheduler whose count starts again from zero.
+            uint64_t icur = scheduler ? scheduler->interp_cycles() : 0;
+            uint64_t idelta = icur >= last_interp ? icur - last_interp : icur;
+            interp_pct = delta > 0.0 ? (std::min)(100.0, 100.0 * static_cast<double>(idelta) / delta) : 0.0;
+            last_interp = icur;
             last_cycles = cur;
             last_time = now;
         }
@@ -2539,6 +2547,25 @@ void DxState::render_system_window() {
     else
         ImGui::TextColored(dim, "RAM: 256 KB planar DRAM");
     ImGui::TextColored(dim, "Display: %s", ega ? "EGA" : cga ? "CGA" : "MDA");
+
+    // Start/Pause, and how much of the machine is still interpreted: an
+    // ordering runs in the interpreter until its compiled pass is linked.
+    if (scheduler) {
+        bool paused = scheduler->is_paused();
+        float btn_w = ImGui::CalcTextSize("Start").x + ImGui::GetStyle().FramePadding.x * 2;
+        if (paused) {
+            if (ImGui::Button("Start", ImVec2(btn_w, 0))) scheduler->resume();
+        } else {
+            if (ImGui::Button("Pause", ImVec2(btn_w, 0))) scheduler->pause();
+        }
+        ImGui::SameLine();
+        if (paused)
+            ImGui::TextColored(dim, "paused");
+        else if (interp_pct >= 0.05)
+            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%.1f%% interpreted", interp_pct);
+        else
+            ImGui::TextColored(dim, "compiled");
+    }
 
     // ROM set selector -- picking a different set swaps the chips and
     // power-cycles the machine (chip swap on a live board is bad form).

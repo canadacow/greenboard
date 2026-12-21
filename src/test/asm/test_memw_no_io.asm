@@ -8,14 +8,14 @@
 ; If the memory contains 0xAA, the write went to DRAM (correct).
 ; If the FDC intercepted it, DRAM would still have the old value.
 ;
-; Also writes to IO port 0xFE (testcard) with a known value to verify
+; Also writes to IO port 0x31E (testcard) with a known value to verify
 ; IO writes still work.
 ;
 ; Loaded at 0100:0100 (physical 0x01100). DS=0 after reset.
 ;
 ; Expected results:
 ;   [0500] = 0x0001   STOSB to 0x3F0-0x3F7 stayed in DRAM
-;   [0502] = 0x0001   IO write to port 0xFE works
+;   [0502] = 0x0001   IO write to port 0x31E works
 
 ; @name MEMW/IO isolation
 ; @expect 0500 0001 MEMW not leaked to IO
@@ -73,12 +73,13 @@ org 0x0100
     mov word [0x0500], 0x0001
 
 ; =====================================================================
-; Test 2: IO write to testcard port 0xFE, read back
+; Test 2: IO write to testcard port 0x31E, read back
 ; =====================================================================
 .test2:
     mov al, 0x42
-    out 0xFE, al
-    in al, 0xFE
+    mov dx, 0x31E           ; test card scratch latch
+    out dx, al
+    in al, dx
     cmp al, 0x42
     jne .done
     mov word [0x0502], 0x0001

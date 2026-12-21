@@ -35,7 +35,11 @@ class IC_74S74 : public CallbackComponent {
 public:
     // async_clk: when true, CLK is declared async_input (breaks DAG cycles
     // for registered feedback paths like U82's N-000240 -> CLK -> N-000237).
-    explicit IC_74S74(bool async_clk = false);
+    // edge_mask: bit i set makes FF i latch D only on a Low->High change
+    // of CLK. Needed where CLK is an ordinary signal that sits High most
+    // of the time (U67 FF2: PIT OUT1), which a level latch re-latches on
+    // every clock.
+    explicit IC_74S74(bool async_clk = false, unsigned edge_mask = 0);
 
     void install(Socket& socket);
 
@@ -69,6 +73,7 @@ private:
     struct FF {
         bool q_state = false;
         Level clk_prev = Level::HiZ;
+        bool edge = false;         // wiring, not state: see edge_mask
     };
 
     static __forceinline void update_ff(const FFPins& f, FF& s) {
@@ -97,7 +102,8 @@ private:
             // detection never fires.  Transparent-latch on CLK High matches the
             // 74S175 approach used elsewhere.
             Level clk_now = f.clk.level();
-            if (clk_now == Level::High) {
+            if (clk_now == Level::High &&
+                (!s.edge || s.clk_prev == Level::Low)) {
                 s.q_state = f.d.level() == Level::High;
             }
             s.clk_prev = clk_now;

@@ -156,7 +156,7 @@ static bool load_bin(const std::string& path, uint8_t* mem, uint32_t load_addr, 
     return true;
 }
 
-int main() {
+int main(int argc, char** argv) {
     spdlog::set_level(spdlog::level::info);
     spdlog::info("=== 8088 Test Bench ===");
     spdlog::info("ASM_TEST_DIR: {}", ASM_TEST_DIR);
@@ -179,7 +179,9 @@ int main() {
         "dma",
         "dma_isa_ram",
         "dma_m2m",
-        //"dma_refresh",
+        "dma_refresh",
+        "dma_prog_refresh",
+        "card_read_refresh",
         "mov",
         "rom",
         "io",
@@ -216,6 +218,9 @@ int main() {
         "post_fdc_detect",
         "post_pki",
     };
+
+    // Test names on the command line replace the list (run just those).
+    if (argc > 1) test_names.assign(argv + 1, argv + argc);
 
     std::vector<TestCase> tests;
 #if defined(RUN_TESTS)
@@ -314,9 +319,30 @@ int main() {
     int passed = 0, failed = 0;
 
 #if defined(RUN_TESTS)
-    for (auto& tc : tests) {
-        spdlog::info("--- {} ---", tc.name);
+    // Every test runs twice: as written, then with DRAM refresh already
+    // running. The BIOS turns refresh on during POST and leaves it on, so
+    // real software always runs with a DMA cycle stealing the bus every
+    // 72 clocks; nothing a test checks may depend on it being off.
+    //
+    // The refresh pass starts at a stub that programs PIT channel 1 and
+    // DMA channel 0 the way BIOS TEST.03 does, then jumps to the test:
+    //   mov al,54h / out 43h,al     ; PIT ch1: LSB, mode 2
+    //   mov al,18  / out 41h,al     ; divisor 18
+    //   out 0Dh,al                  ; DMA master clear
+    //   mov al,0FFh / out 1,al / out 1,al   ; ch0 count = 64K
+    //   mov al,58h / out 0Bh,al     ; ch0: read, auto-init, single
+    //   mov al,0   / out 8,al       ; enable controller
+    //   out 0Ah,al                  ; unmask ch0
+    //   jmp 0100h:0100h
+    static const uint8_t refresh_stub[] = {
+        0xB0, 0x54, 0xE6, 0x43, 0xB0, 0x12, 0xE6, 0x41, 0xE6, 0x0D,
+        0xB0, 0xFF, 0xE6, 0x01, 0xE6, 0x01, 0xB0, 0x58, 0xE6, 0x0B,
+        0xB0, 0x00, 0xE6, 0x08, 0xE6, 0x0A, 0xEA, 0x00, 0x01, 0x00, 0x01,
+    };
+    constexpr uint32_t REFRESH_STUB_ADDR = 0x3FFE0;  // top of planar RAM
 
+    for (int refresh = 0; refresh < 2; ++refresh) for (auto& tc : tests) {
+        spdlog::info("--- {}{} ---", tc.name, refresh ? " [refresh on]" : "");
         // Reset I/O space, DRAM, and expansion RAM (IC state resets in on_power_on)
         std::memset(testcard.io_data(), 0xFF, 1 << 16);
         std::memset(dram.data(), 0x00, IC_DRAM_256K::size());
@@ -344,7 +370,13 @@ int main() {
         if (!load_bin(path, dram.data(), 0x1100, IC_DRAM_256K::size())) { ++failed; continue; }
 
         // Power on: 8284A thread starts, PSU powers all components, drives VCC.
-        cpu->set_reset_vector(0x0100, 0x0100);
+        if (refresh) {
+            for (size_t i = 0; i < sizeof(refresh_stub); ++i)
+                dram.data()[dram_xlat(REFRESH_STUB_ADDR + static_cast<uint32_t>(i))] = refresh_stub[i];
+            cpu->set_reset_vector(REFRESH_STUB_ADDR >> 4, 0x0000);
+        } else {
+            cpu->set_reset_vector(0x0100, 0x0100);
+        }
         cpu->clear_halt();
         cpu->clear_breakpoint();
 #ifdef BENCH_PIN_VALIDATION
@@ -398,9 +430,14 @@ int main() {
         clk_gen->psu_power_off();
         clk_gen->power_off();
 
-        // Power loss: every trace on the board discharges.
+        // Power loss: every trace on the board discharges. So do the two
+        // test-bench wires between the test card and the keyboard, which
+        // are not board traces: left High, the next test that arms the
+        // keyboard gives it no rising edge to see.
         for (auto* sig : all_traces)
             sig->reset();
+        board.kbd_ready.reset();
+        board.kbd_ack.reset();
 
         // Check results -- read from DRAM through 74S158 address translation.
         bool pass = true;

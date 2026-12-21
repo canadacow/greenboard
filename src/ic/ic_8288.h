@@ -179,6 +179,42 @@ private:
         p.inta.drive(Level::High);
     }
 
+    // Follow the CPU's status lines on a clock where DMA owns the bus or
+    // the bus is being handed back. The CPU may start a bus cycle then (it
+    // is held in wait states until the bus returns). ALE must still latch
+    // its address and the cycle type must be recorded; otherwise the
+    // command re-asserted after DMA is the previous cycle's, at the
+    // previous address and with the previous transceiver direction.
+    // The command itself asserts only when may_command. Returns true when
+    // this clock is T1.
+    __forceinline bool follow_status(const Pins& p, bool may_command) {
+        BusCycle bus = decode_status(p);
+        bool active = (bus != BusCycle::Passive && bus != BusCycle::Halt);
+        bool t1 = !prev_active_ && active;
+        if (t1) {
+            if (commanding_ && !inhibited_) {
+                release_command(p);
+                p.den.drive(Level::High);
+                disable_xcvr();
+            }
+            commanding_ = false;
+            cycle_ = bus;
+            bool is_write = (bus == BusCycle::IOW || bus == BusCycle::MemW);
+            p.ale.drive(Level::High);
+            p.dtr.drive(is_write ? Level::High : Level::Low);
+        } else if (prev_active_ && active) {
+            p.ale.drive(Level::Low);
+            if (may_command && !commanding_) {
+                p.cmd[(int)cycle_].drive(Level::Low);
+                commanding_ = true;
+                p.den.drive(Level::Low);
+                nudge_xcvr(p);
+            }
+        }
+        prev_active_ = active;
+        return t1;
+    }
+
     __forceinline void on_clk_rising(const Pins& p) {
         // If ~AEN is active (Low), DMA owns the bus -- 8288 is inhibited.
         // Per 82C88 datasheet: CEN LOW forces command outputs inactive but
@@ -195,13 +231,18 @@ private:
         if (bus_hold_ > 0) {
             // Don't advance bus recovery until CEN goes High (AEN_BRD dropped,
             // CPU address latches enabled). Stall at current count.
-            if (p.cen.level() != Level::High)
+            if (p.cen.level() != Level::High) {
+                follow_status(p, false);
                 return;
+            }
             bus_hold_--;
             if (bus_hold_ == 2) {
                 // B1: un-inhibit, re-assert commands, nudge transceivers.
+                // Not when the CPU is in T1 this very clock: that cycle's
+                // command asserts at its T2.
+                bool t1 = follow_status(p, false);
                 inhibited_ = false;
-                if (cycle_ != BusCycle::Passive && cycle_ != BusCycle::Halt) {
+                if (!t1 && cycle_ != BusCycle::Passive && cycle_ != BusCycle::Halt) {
                     commanding_ = true;
                     p.cmd[(int)cycle_].drive(Level::Low);
                     p.den.drive(Level::Low);
@@ -209,12 +250,23 @@ private:
                 }
                 return;
             } else if (bus_hold_ == 1) {
-                // B2: CAS falls. Nudge transceivers again.
-                nudge_xcvr(p);
+                // B2: CAS falls. Nudge transceivers again (not in T1, when
+                // the CPU is driving its address on AD).
+                bool t1 = follow_status(p, true);
+                if (!t1) nudge_xcvr(p);
                 return;
             } else {
                 // B3: bus_hold_==0. DRAM reads. CPU reads. DMA unblocked.
-                // Fall through to normal processing.
+                // A cycle whose T3 passed while the bus was away completes
+                // on the next clock: queue the transceiver release that T3
+                // would have queued. Then fall through to normal processing.
+                bool active_now = false;
+                {
+                    BusCycle b = decode_status(p);
+                    active_now = (b != BusCycle::Passive && b != BusCycle::Halt);
+                }
+                if (!prev_active_ && !active_now && commanding_)
+                    disable_xcvr();
             }
         }
 
@@ -231,6 +283,7 @@ private:
                     disable_xcvr();
                     inhibited_ = true;
                 }
+                follow_status(p, false);
                 return;
             }
         }
@@ -242,6 +295,7 @@ private:
             // Release DMA address latches so their bidirs revert to pin-driven
             u18_->set_dma_output(false);
             u19_->set_dma_output(false);
+            follow_status(p, false);
             return;
         }
 
@@ -312,7 +366,12 @@ private:
         bool is_write = (cycle_ == BusCycle::IOW || cycle_ == BusCycle::MemW);
         auto dir = is_write ? IC_74S245::Driving::B : IC_74S245::Driving::A;
         xcvr_->set_driving(dir);
-        xcvr_x_->set_driving(dir);
+        // U13 (D <-> XD): on a memory or port read it points XD->D only
+        // when its own DIR pin says the data comes from the XD side (ROM,
+        // on-board ports). INTA keeps the fixed XD->D direction.
+        bool read_by_pin = (cycle_ == BusCycle::Fetch || cycle_ == BusCycle::MemR ||
+                            cycle_ == BusCycle::IOR);
+        xcvr_x_->set_driving(read_by_pin ? IC_74S245::Driving::AIfDir : dir);
         // U12: DIR=~XMEMR.  Memory read -> ~XMEMR=Low -> DIR=Low -> B->A (MD->D).
         // Memory write -> ~XMEMR=High -> DIR=High -> A->B (D->MD).
         // Only nudge for memory cycles AND only when ~RAM_ADDR_SEL is Low (RAM address).

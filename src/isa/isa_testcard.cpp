@@ -11,74 +11,77 @@ void ISA_TestCard::on_power_on() {
     dma_ptr_ = 0;
 }
 
+// The card decodes 0x300-0x31F, IBM's prototype-card range. It cannot
+// live below 0x200: on any port read with A9 Low the system board turns
+// U13 toward the CPU and drives the D bus itself.
 bool ISA_TestCard::claims_port(uint16_t port) {
-    return (port & 0xFF80) == 0x0080;
+    return (port & 0xFFE0) == 0x0300;
 }
 
 uint8_t ISA_TestCard::on_io_read(uint16_t port) {
-    if (port == 0xE0) return hfs_status_;
-    if (port == 0xE1) {
+    if (port == 0x300) return hfs_status_;
+    if (port == 0x301) {
         if (hfs_result_ptr_ < hfs_result_.size())
             return hfs_result_[hfs_result_ptr_++];
         return 0;
     }
-    if (port == 0xE2) return static_cast<uint8_t>(hfs_result_.size() & 0xFF);
-    if (port == 0xE3) return static_cast<uint8_t>((hfs_result_.size() >> 8) & 0xFF);
+    if (port == 0x302) return static_cast<uint8_t>(hfs_result_.size() & 0xFF);
+    if (port == 0x303) return static_cast<uint8_t>((hfs_result_.size() >> 8) & 0xFF);
     return io_[port];
 }
 
 void ISA_TestCard::on_io_write(uint16_t port, uint8_t val) {
-    if (port == 0xF0) {
+    if (port == 0x310) {
         for (int i = 0; i < 8; i++)
             if (val & (1 << i)) bus_->raise_irq(i);
-    } else if (port == 0xF1) {
+    } else if (port == 0x311) {
         for (int i = 0; i < 8; i++)
             if (val & (1 << i)) bus_->lower_irq(i);
-    } else if (port == 0xF4) {
+    } else if (port == 0x314) {
         if (val >= 1 && val <= 3) {
             dma_ptr_ = 0;
             bus_->assert_drq(val);
         }
-    } else if (port == 0xF5) {
+    } else if (port == 0x315) {
         if (val >= 1 && val <= 3)
             bus_->deassert_drq(val);
-    } else if (port == 0xF6) {
+    } else if (port == 0x316) {
         if (val >= 2 && val <= 7)
             dma_irq_ = val;
-    } else if (port == 0xFB) {
+    } else if (port == 0x31B) {
         if (keyboard_)
             keyboard_->enqueue(val);
-    } else if (port == 0xFC) {
+    } else if (port == 0x31C) {
         if (kbd_ready_)
             kbd_ready_->drive(val ? Level::High : Level::Low);
-    } else if (port == 0xFD) {
+    } else if (port == 0x31D) {
         if (kbd_ack_)
             kbd_ack_->drive(Level::High);
-    } else if (port == 0xE0) {
-        spdlog::debug("[ISA-TestCard] port 0xE0 write: cmd=0x{:02X}", val);
+    } else if (port == 0x300) {
+        spdlog::debug("[ISA-TestCard] port 0x300 write: cmd=0x{:02X}", val);
         hfs_execute(val);
-    } else if (port == 0xE1) {
+    } else if (port == 0x301) {
         hfs_param_.push_back(val);
-    } else if (port == 0xE4) {
-        spdlog::debug("[ISA-TestCard] port 0xE4 write: reset");
+    } else if (port == 0x304) {
+        spdlog::debug("[ISA-TestCard] port 0x304 write: reset");
         hfs_param_.clear();
         hfs_result_.clear();
         hfs_result_ptr_ = 0;
-    } else if (port == 0xE5) {
+    } else if (port == 0x305) {
         spdlog::debug("[HostFS] INT2F subfn=0x{:02X}", val);
-    } else if (port == 0xE6) {
+    } else if (port == 0x306) {
         spdlog::debug("[HostFS] sda_seg_hi=0x{:02X}", val);
-    } else if (port == 0xE7) {
+    } else if (port == 0x307) {
         spdlog::debug("[HostFS] sda_seg_lo=0x{:02X}", val);
-    } else if (port == 0xE8) {
+    } else if (port == 0x308) {
         spdlog::debug("[HostFS] sda_off_hi=0x{:02X}", val);
-    } else if (port == 0xE9) {
+    } else if (port == 0x309) {
         spdlog::debug("[HostFS] sda_off_lo=0x{:02X}", val);
-    } else if (port == 0xEA) {
+    } else if (port == 0x30A) {
         spdlog::debug("[HostFS] fn1[0]='{}' (0x{:02X})", (char)val, val);
-    } else if (port == 0xEB) {
+    } else if (port == 0x30B) {
         spdlog::debug("[HostFS] fn1[1]='{}' (0x{:02X})", (char)val, val);
-    } else if (port == 0xEC) {
+    } else if (port == 0x30C) {
         spdlog::debug("[HostFS] fn1[2]='{}' (0x{:02X})", (char)val, val);
     } else {
         io_[port] = val;

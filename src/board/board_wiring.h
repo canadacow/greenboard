@@ -1215,7 +1215,9 @@ struct Board {
         ff67_socket.wire(12, vcc);             // D2 = VCC (always latch High)
         ff67_socket.wire(13, dack0_brd);       // ~CLR2 = ~DACK_0_BRD (clears on DMA ack)
         ff67_socket.wire(14, vcc);             // VCC
-        ff67_ic = ff67_socket.emplace<IC_74S74>(true);  // async CLK: FF2 CLK=PIT OUT1 (async timer)
+        // async CLK: FF2 CLK=PIT OUT1 (async timer). FF2 is edge-triggered:
+        // one refresh request per OUT1 rising edge.
+        ff67_ic = ff67_socket.emplace<IC_74S74>(true, 0b10);
 
         // U82: 74S74 Dual D Flip-Flop (keyboard IRQ1 + DMA wait state)
         // FF1: keyboard IRQ1 synchronizer (not fully implemented).

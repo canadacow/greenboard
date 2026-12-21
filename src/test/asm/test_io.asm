@@ -5,15 +5,15 @@
 ; ISA Test Card provides:
 ;   - 64K generic I/O port space (read/write)
 ;   - 8259A PIC at ports 0x20-0x21
-;   - Test trigger port 0xF0: writing bit N raises IRQ N (ISA lines only: 2-7)
-;   - Test clear port 0xF1: writing bit N clears IRQ N
+;   - Test trigger port 0x310: writing bit N raises IRQ N (ISA lines only: 2-7)
+;   - Test clear port 0x311: writing bit N clears IRQ N
 ;
 ; Tests use IRQ3 (INT 11) -- available on ISA bus.
 ;
 ; Expected results:
-;   [0500] = 0x00AB   OUT imm8 / IN imm8 byte round-trip (port 0x80)
-;   [0502] = 0x00CD   OUT DX / IN DX byte round-trip (port 0x81)
-;   [0504] = 0xBEEF   OUT/IN word round-trip (port 0x82)
+;   [0500] = 0x00AB   OUT imm8 / IN imm8 byte round-trip (port 0x21)
+;   [0502] = 0x00CD   OUT DX / IN DX byte round-trip (port 0x318)
+;   [0504] = 0xBEEF   OUT/IN word round-trip (ports 0x02/0x03)
 ;   [0506] = 0x00F7   PIC IMR readback after unmasking IRQ3
 ;   [0508] = 0x0001   IRQ3 fired (INT 11 handler ran)
 ;   [050A] = 0x000B   INT 11 handler received correct vector (stack check)
@@ -49,20 +49,32 @@ mov word [0x050A], 0x0000
 mov word [0x050C], 0x0000
 mov word [0x050E], 0x0000
 
+; An imm8 port is always below 0x100, which is system-board space, so
+; the imm8 round-trips use on-board registers that read back. The DX
+; round-trip uses the test card's scratch latch at 0x318.
+
 ; =====================================================================
-; Test 1: OUT imm8, AL / IN AL, imm8 -- byte round-trip via port 0x80
+; Test 1: OUT imm8, AL / IN AL, imm8 -- byte round-trip via the 8259A
+; mask register (port 0x21). The 8259A is initialized first: before
+; that it neither takes the mask nor drives the bus on a read.
 ; =====================================================================
+mov al, 0x13              ; ICW1: edge-triggered, single, ICW4 needed
+out 0x20, al
+mov al, 0x08              ; ICW2: base vector = 8
+out 0x21, al
+mov al, 0x01              ; ICW4: 8086 mode, normal EOI
+out 0x21, al
 mov al, 0xAB
-out 0x80, al
+out 0x21, al
 xor ax, ax
-in al, 0x80
+in al, 0x21
 mov ah, 0
 mov [0x0500], ax          ; expect 0x00AB
 
 ; =====================================================================
-; Test 2: OUT DX, AL / IN AL, DX -- byte round-trip via DX=0x81
+; Test 2: OUT DX, AL / IN AL, DX -- byte round-trip via DX=0x318
 ; =====================================================================
-mov dx, 0x0081
+mov dx, 0x0318
 mov al, 0xCD
 out dx, al
 xor ax, ax
@@ -71,12 +83,17 @@ mov ah, 0
 mov [0x0502], ax          ; expect 0x00CD
 
 ; =====================================================================
-; Test 3: OUT imm8, AX / IN AX, imm8 -- word round-trip via port 0x82
+; Test 3: OUT imm8, AX / IN AX, imm8 -- word round-trip via the 8237A.
+; A word access is two byte cycles, ports 0x02 then 0x03: with the byte
+; flip-flop cleared, 0x02 takes the channel 1 address low byte and 0x03
+; the channel 1 count high byte, and they read back the same way.
 ; =====================================================================
+out 0x0C, al              ; clear byte flip-flop
 mov ax, 0xBEEF
-out 0x82, ax
+out 0x02, ax
+out 0x0C, al              ; clear byte flip-flop
 xor ax, ax
-in ax, 0x82
+in ax, 0x02
 mov [0x0504], ax          ; expect 0xBEEF
 
 ; =====================================================================
@@ -110,7 +127,8 @@ sti
 
 ; Trigger IRQ3 via test port (bit 3)
 mov al, 0x08
-out 0xF0, al              ; raises IRQ3 -> PIC asserts INTR
+mov dx, 0x310
+out dx, al                ; raises IRQ3 -> PIC asserts INTR
 
 ; NOPs give the CPU a chance to recognize INTR at instruction boundary
 nop
@@ -145,7 +163,10 @@ irq3_handler:
 
     ; Clear IRQ3 line so PIC re-init won't see it as pending
     mov al, 0x08
-    out 0xF1, al
+    push dx
+    mov dx, 0x311
+    out dx, al
+    pop dx
 
     ; Send EOI to PIC (non-specific EOI = 0x20)
     mov al, 0x20

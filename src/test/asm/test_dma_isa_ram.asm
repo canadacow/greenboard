@@ -107,7 +107,10 @@ DMA_SEG     equ 0x4000      ; segment to read back (4000:0000 = 0x40000)
 
     ; Tell test card to assert DRQ1
     mov al, 0x01
-    out 0xF4, al
+    push dx
+    mov dx, 0x314           ; test card: assert DRQn
+    out dx, al
+    pop dx
 
     ; Wait for IRQ5 completion flag
     mov cx, 0xFFFF

@@ -438,9 +438,6 @@ private:
     }
 
     __forceinline void update_out(const Pins& p, int ch) {
-        // Channel 1 drives DRQ0 for DMA refresh. Suppress it to avoid
-        // refresh cycles complicating the DAG permutation ordering.
-        if (ch == 1) return;
         p.out[ch].drive(channels_[ch].out ? Level::High : Level::Low);
     }
 

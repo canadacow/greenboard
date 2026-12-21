@@ -11,7 +11,7 @@
 ;   3. Program DMA ch1: base address, word count, mode (single, write, ch1)
 ;   4. Write DMA page register for ch1 (port 0x83) with page 0
 ;   5. Unmask DMA ch1
-;   6. Trigger ISA Test Card DMA (port 0xF4) -- card asserts DRQ1
+;   6. Trigger ISA Test Card DMA (port 0x314) -- card asserts DRQ1
 ;   7. DMA controller transfers bytes from card to DRAM
 ;   8. Card detects T/C, fires IRQ5
 ;   9. IRQ5 handler sets completion flag
@@ -54,6 +54,14 @@
 ;
 cpu 8086
 org 0x0100
+
+; Test card ports are above 0xFF, so they need the DX form.
+%macro card_out 1
+    push dx
+    mov dx, %1
+    out dx, al
+    pop dx
+%endmacro
 
 DMA_DEST    equ 0x2000      ; physical address for DMA target (page 0)
 DMA_COUNT   equ 28          ; number of bytes to transfer
@@ -143,9 +151,9 @@ out 0x0A, al
 ; Enable CPU interrupts so we can receive IRQ5
 sti
 
-; Tell test card to assert DRQ1 (port 0xF4)
+; Tell test card to assert DRQ1 (port 0x314)
 mov al, 0x01
-out 0xF4, al
+card_out 0x314
 
 ; Wait for IRQ5 handler to set completion flag.
 ; The DMA controller will handle the transfer autonomously.
@@ -256,7 +264,7 @@ out 0x0A, al
 
 ; Tell test card to reset DMA pointer and re-trigger
 mov al, 0x01
-out 0xF4, al
+card_out 0x314
 
 ; Wait for IRQ5 completion
 mov cx, 0xFFFF
@@ -354,7 +362,7 @@ out 0x0A, al
 
 ; Start DMA on ch3 via test card
 mov al, 0x03
-out 0xF4, al
+card_out 0x314
 
 ; Wait for completion
 mov cx, 0xFFFF
@@ -426,7 +434,7 @@ out 0x0A, al
 
 ; Start DMA on ch3 via test card
 mov al, 0x03
-out 0xF4, al
+card_out 0x314
 
 ; Wait for completion
 mov cx, 0xFFFF
@@ -467,9 +475,9 @@ irq5_handler:
     ; Mark completion
     mov word [0x0502], 0x0001
 
-    ; Clear IRQ5 line on test card (port 0xF1, bit 5)
+    ; Clear IRQ5 line on test card (port 0x311, bit 5)
     mov al, 0x20
-    out 0xF1, al
+    card_out 0x311
 
     ; Send EOI to PIC
     mov al, 0x20
@@ -480,7 +488,7 @@ irq5_handler:
 irq5_handler2:
     mov word [0x0512], 0x0001
     mov al, 0x20
-    out 0xF1, al
+    card_out 0x311
     mov al, 0x20
     out 0x20, al
     iret
@@ -488,7 +496,7 @@ irq5_handler2:
 irq5_handler3:
     mov word [0x0522], 0x0001
     mov al, 0x20
-    out 0xF1, al
+    card_out 0x311
     mov al, 0x20
     out 0x20, al
     iret
@@ -496,7 +504,7 @@ irq5_handler3:
 irq5_handler4:
     mov word [0x0532], 0x0001
     mov al, 0x20
-    out 0xF1, al
+    card_out 0x311
     mov al, 0x20
     out 0x20, al
     iret

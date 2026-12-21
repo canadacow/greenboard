@@ -131,7 +131,9 @@ public:
         Level cs_cur = cs_prev_;
         Level ior_cur = ior_prev_;
 
-        if (state_ == State::SI) {
+        // BusRequested is the datasheet's S0: HRQ is out, HLDA has not come
+        // back, and the CPU may still read and program the chip.
+        if (state_ == State::SI || state_ == State::BusRequested) {
             iow_cur = p.iow.level();
             cs_cur = p.cs.level();
             ior_cur = p.ior.level();

@@ -36,7 +36,16 @@ public:
     void install(Socket& socket);
 
     // Track which side we're currently driving (only release what we drove)
-    enum class Driving { None, A, B };
+    // AIfDir: a CPU read is in progress, so the direction is B->A only if
+    // this chip's own DIR pin says so; otherwise it drives neither side.
+    // Resolved to A or None when the direction is committed. For U13,
+    // whose DIR (U27 gate 1) is Low only for ROM and on-board port reads:
+    // on every other read the data comes from the D side (RAM, ISA card),
+    // and driving XD onto D would put whatever XD last held onto the bus
+    // beside the real data. (The real chip then drives D->XD. Nothing on
+    // the XD side is selected in that case, and modelling it would make
+    // DRAM -> D -> XD -> 8237A -> ~DACK0 -> RAM select a dependency loop.)
+    enum class Driving { None, A, B, AIfDir };
 
     // Force re-evaluation (used when a driving component folds this
     // transceiver's timing into its own wave, e.g. 8288 folding U8).
@@ -98,9 +107,11 @@ public:
     // Direction of the paired A/B block (see install()). Inlined by
     // compiled DAG code; the direction lambda calls it with pins_.
     // Has a side effect: commits the staged direction.
-    __forceinline BidirDir dir_ab(const Pins& /*p*/) {
+    __forceinline BidirDir dir_ab(const Pins& p) {
         // Commit pending direction from bus controller.
         driving_ = pending_driving_;
+        if (driving_ == Driving::AIfDir)
+            driving_ = (p.dir.level() == Level::High) ? Driving::None : Driving::A;
         switch (driving_) {
             case Driving::A: return BidirDir::Output;  // B->A: A is output
             case Driving::B: return BidirDir::Input;   // A->B: B is output

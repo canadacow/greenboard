@@ -9,9 +9,9 @@
 ; (DMA ch2 page register), and the floppy setup must reprogram it.
 ;
 ; Part 1 results (I/O):
-;   [0500] = 0x00AB   OUT imm8 / IN imm8 byte round-trip (port 0x80)
-;   [0502] = 0x00CD   OUT DX / IN DX byte round-trip (port 0x81)
-;   [0504] = 0xBEEF   OUT/IN word round-trip (port 0x82)
+;   [0500] = 0x00AB   OUT imm8 / IN imm8 byte round-trip (port 0x21)
+;   [0502] = 0x00CD   OUT DX / IN DX byte round-trip (port 0x318)
+;   [0504] = 0xBEEF   OUT/IN word round-trip (ports 0x02/0x03)
 ;   [0506] = 0x00F7   PIC IMR readback after unmasking IRQ3
 ;   [0508] = 0x0001   IRQ3 fired (INT 11 handler ran)
 ;   [050A] = 0x000B   INT 11 handler received correct vector
@@ -85,21 +85,33 @@ mov byte [0x05F0], 0x00         ; generic IRQ6 flag
 ; #####################################################################
 
 ; =====================================================================
-; Test 1: OUT imm8, AL / IN AL, imm8 -- byte round-trip via port 0x80
+; Test 1: OUT imm8, AL / IN AL, imm8 -- byte round-trip via the 8259A
+; mask register (port 0x21). Ports below 0x100 are system-board space,
+; so the imm8 round-trips use on-board registers that read back. The
+; 8259A is initialized first: before that it neither takes the mask nor
+; drives the bus on a read.
 ; =====================================================================
+mov al, 0x13              ; ICW1: edge-triggered, single, ICW4 needed
+out 0x20, al
+mov al, 0x08              ; ICW2: base vector = 8
+out 0x21, al
+mov al, 0x01              ; ICW4: 8086 mode, normal EOI
+out 0x21, al
 mov al, 0xAB
-out 0x80, al
+out 0x21, al
 xor ax, ax
-in al, 0x80
+in al, 0x21
 mov ah, 0
 mov [0x0500], ax
 
 ; =====================================================================
-; Test 2: OUT DX, AL / IN AL, DX -- byte round-trip via DX=0x81
-; This writes 0xCD to port 0x81 which is also the DMA ch2 page register.
+; Test 2: OUT DX, AL / IN AL, DX -- byte round-trip via the test card's
+; scratch latch at 0x318. The same value is also written to port 0x81,
+; the DMA ch2 page register, which the floppy part below depends on.
 ; =====================================================================
-mov dx, 0x0081
 mov al, 0xCD
+out 0x81, al
+mov dx, 0x0318
 out dx, al
 xor ax, ax
 in al, dx
@@ -107,12 +119,16 @@ mov ah, 0
 mov [0x0502], ax
 
 ; =====================================================================
-; Test 3: OUT imm8, AX / IN AX, imm8 -- word round-trip via port 0x82
+; Test 3: OUT imm8, AX / IN AX, imm8 -- word round-trip via the 8237A
+; (ports 0x02/0x03: ch1 address low and ch1 count high with the byte
+; flip-flop cleared).
 ; =====================================================================
+out 0x0C, al
 mov ax, 0xBEEF
-out 0x82, ax
+out 0x02, ax
+out 0x0C, al
 xor ax, ax
-in ax, 0x82
+in ax, 0x02
 mov [0x0504], ax
 
 ; =====================================================================
@@ -137,7 +153,8 @@ mov [0x0506], ax
 
 sti
 mov al, 0x08
-out 0xF0, al
+mov dx, 0x310
+out dx, al
 nop
 nop
 nop
@@ -390,7 +407,10 @@ irq3_handler:
     mov word [0x0508], 0x0001
     mov word [0x050A], 0x000B
     mov al, 0x08
-    out 0xF1, al
+    push dx
+    mov dx, 0x311
+    out dx, al
+    pop dx
     mov al, 0x20
     out 0x20, al
     mov al, 0x0B

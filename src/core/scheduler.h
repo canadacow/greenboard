@@ -471,6 +471,11 @@ public:
         }
 #endif
 
+        // Counted for the System panel: a cycle that got here had no
+        // compiled pass for its ordering.
+        interp_cycles_.store(interp_cycles_.load(std::memory_order_relaxed) + 1,
+                             std::memory_order_relaxed);
+
         // Flattened eval: single contiguous array, plain index loop.
         // No double indirection through vector<vector<Component*>>.
         const auto& flat = *slot.flat;
@@ -555,6 +560,10 @@ public:
 
     bool is_paused() const { return paused_.load(std::memory_order_relaxed); }
 
+    // Cycles run by the interpreter because their ordering had no compiled
+    // pass yet. Written by the clock thread, read by the UI.
+    uint64_t interp_cycles() const { return interp_cycles_.load(std::memory_order_relaxed); }
+
     // Spin until the clock thread is parked in pause_gate().
     // Call after pause() + power_on() to ensure power_on_all() has completed.
     void wait_until_parked() {
@@ -599,6 +608,7 @@ public:
 private:
     // Debugger state -- atomic so the render thread can poke them.
     std::atomic<bool> paused_{false};
+    std::atomic<uint64_t> interp_cycles_{0};
     std::atomic<int>  steps_{0};
     std::atomic<bool> step_instr_{false};
     std::atomic<bool> step_over_{false};

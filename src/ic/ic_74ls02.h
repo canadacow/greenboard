@@ -80,10 +80,15 @@ public:
     // The chip's logic. The interpreter passes pins_; compiled DAG code
     // passes a constexpr copy so the pin indices fold to literals.
     __forceinline void eval(const Pins& p) {
-        p.g[0].y.drive(nor(p.g[0].a, p.g[0].b));
-        p.g[1].y.drive(nor(p.g[1].a, p.g[1].b));
-        p.g[2].y.drive(nor(p.g[2].a, p.g[2].b));
-        p.g[3].y.drive(nor(p.g[3].a, p.g[3].b));
+        // Two passes: a gate fed by other gates of the same package (U27:
+        // gate 1 takes gates 2 and 4) must settle in the same clock, not
+        // one clock later.
+        for (int pass = 0; pass < 2; ++pass) {
+            p.g[0].y.drive(nor(p.g[0].a, p.g[0].b));
+            p.g[1].y.drive(nor(p.g[1].a, p.g[1].b));
+            p.g[2].y.drive(nor(p.g[2].a, p.g[2].b));
+            p.g[3].y.drive(nor(p.g[3].a, p.g[3].b));
+        }
     }
 
 private:

@@ -3,7 +3,11 @@
 
 namespace bench {
 
-IC_74S74::IC_74S74(bool async_clk) : CallbackComponent("74S74"), async_clk_(async_clk) { set_description("Dual D Flip-Flop"); }
+IC_74S74::IC_74S74(bool async_clk, unsigned edge_mask) : CallbackComponent("74S74"), async_clk_(async_clk) {
+    set_description("Dual D Flip-Flop");
+    for (int i = 0; i < 2; ++i)
+        ff_[i].edge = (edge_mask >> i) & 1;
+}
 
 void IC_74S74::install(Socket& socket) {
     auto connect_pin = [&](int p) -> Pin {

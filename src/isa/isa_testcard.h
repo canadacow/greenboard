@@ -18,13 +18,19 @@ namespace bench {
 // ISA Test Card -- plugs into an 8-bit ISA expansion slot.
 //
 // Provides:
-//   - I/O port space for ports 0x80-0xFF (non hardware-decoded range)
-//   - Test trigger port 0xF0: write bit N to raise IRQ N
-//   - Test clear port 0xF1: write bit N to lower IRQ N
+// Decodes ports 0x300-0x31F (IBM's prototype-card range). Ports below
+// 0x200 belong to the system board: U13 drives the D bus on every read
+// there, so a card cannot answer.
+//
+// Provides:
+//   - 0x300-0x30C: HostFS (see below)
+//   - Test trigger port 0x310: write bit N to raise IRQ N
+//   - Test clear port 0x311: write bit N to lower IRQ N
 //   - DMA channels 1-3 support:
-//     Port 0xF4: write channel (1-3) = assert DRQn (start DMA transfer)
-//     Port 0xF5: write channel (1-3) = deassert DRQn
-//     Port 0xF6: write IRQ number (2-7) for DMA completion notification
+//     Port 0x314: write channel (1-3) = assert DRQn (start DMA transfer)
+//     Port 0x315: write channel (1-3) = deassert DRQn
+//     Port 0x316: write IRQ number (2-7) for DMA completion notification
+//   - Any other port in the range is a read/write scratch latch
 //     The card drives sequential bytes from dma_buf_ on each ~DACKn pulse.
 class ISA_TestCard final : public ISA_Card {
 public:
@@ -35,13 +41,13 @@ public:
     // Public accessors for test harness.
     uint8_t* io_data() { return io_.get(); }
 
-    // Keyboard ready signal: driven High when test program writes to port 0xFC.
+    // Keyboard ready signal: driven High when test program writes to port 0x31C.
     void set_kbd_ready_signal(Signal* sig) { kbd_ready_ = sig; }
 
-    // Keyboard ACK signal: pulsed when IRQ handler writes scancode to port 0xFD.
+    // Keyboard ACK signal: pulsed when IRQ handler writes scancode to port 0x31D.
     void set_kbd_ack_signal(Signal* sig) { kbd_ack_ = sig; }
 
-    // Keyboard component: port 0xFB enqueues a scancode, port 0xFA enqueues an ASCII string.
+    // Keyboard component: port 0x31B enqueues a scancode.
     void set_keyboard(TestKeyboard* kbd) { keyboard_ = kbd; }
 
     // DMA buffer: test harness preloads data here before starting DMA.
@@ -76,15 +82,16 @@ private:
     TestKeyboard* keyboard_ = nullptr;
 
     // HostFS -- shared directory mapped as a DOS drive via redirector TSR.
-    // Ports 0xE0-0xEF.  See hostfs.asm for the DOS side.
+    // Ports 0x300-0x30C.  See assets/hostfs.c for the DOS side.
     //
     // Protocol:
-    //   Write 0xE4       = reset param pointer
-    //   Write 0xE1 (seq) = append byte to param buffer
-    //   Write 0xE0       = execute command (opcode in val)
-    //   Read  0xE0       = status (0=busy, 1=ok, 0xFF=error)
-    //   Read  0xE1 (seq) = next result byte
-    //   Read  0xE2/0xE3  = result length low/high
+    //   Write 0x304       = reset param pointer
+    //   Write 0x301 (seq) = append byte to param buffer
+    //   Write 0x300       = execute command (opcode in val)
+    //   Read  0x300       = status (0=busy, 1=ok, 0xFF=error)
+    //   Read  0x301 (seq) = next result byte
+    //   Read  0x302/0x303 = result length low/high
+    //   Write 0x305-0x30C = diagnostics (logged at debug level)
     std::filesystem::path hostfs_root_;
     std::vector<uint8_t> hfs_param_;
     std::vector<uint8_t> hfs_result_;
