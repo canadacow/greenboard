@@ -511,8 +511,8 @@ private:
             {
                 // U8 (AD<->D): CPU disconnected during DMA
                 xcvr_->set_driving(IC_74S245::Driving::None);
-                // U14 (cmd): B->A so DMA's ~MEMR/~MEMW reach system side
-                xcvr_c_->set_driving(IC_74S245::Driving::A);
+                // U14 (cmd) turns B->A by its DIR pin (~DMA_AEN), so the
+                // DMA's ~MEMR/~MEMW reach the system side.
 
                 if (command_ & 0x01) {
                     // Memory-to-memory: read phase (ch0)
@@ -569,7 +569,6 @@ private:
                 }
             }
 
-            xcvr_c_->set_driving(IC_74S245::Driving::A);
 
 
             bool compressed = (command_ & 0x08) != 0;
@@ -723,8 +722,6 @@ private:
 
             // Assert ~MEMW
             p.memw.drive(Level::Low);
-
-            xcvr_c_->set_driving(IC_74S245::Driving::A);
 
 
             bool compressed = (command_ & 0x08) != 0;

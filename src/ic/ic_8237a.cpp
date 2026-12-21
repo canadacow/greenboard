@@ -52,7 +52,6 @@ void IC_8237A::on_power_on() {
     if (xcvr_)   xcvr_->set_driving(IC_74S245::Driving::None);
     if (xcvr_m_) xcvr_m_->set_driving(IC_74S245::Driving::None);
     if (xcvr_x_) xcvr_x_->set_driving(IC_74S245::Driving::None);
-    if (xcvr_c_) xcvr_c_->set_driving(IC_74S245::Driving::None);
 }
 
 void IC_8237A::set_xcvr(IC_74S245* u8, IC_74S245* u12, IC_74S245* u13, IC_74S245* u14) {

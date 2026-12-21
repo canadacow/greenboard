@@ -17,9 +17,8 @@ void IC_8288::on_power_on() {
     release_command(pins_);
     // Reclaim all transceivers -- DMA may have left them configured.
     // U8/U12/U13 start disabled (no bus cycle yet).
-    // U14 always copies CPU -> X-bus in CPU mode (A->B).
+    // U14 follows its own DIR pin and is not steered from here.
     disable_xcvr();
-    xcvr_c_->set_driving(IC_74S245::Driving::B);
 }
 
 void IC_8288::install(Socket& socket) {

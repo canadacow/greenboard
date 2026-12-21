@@ -684,6 +684,9 @@ struct Board {
         xcvr14_socket.wire(19, dma_aen_bar);     // DIR = ~DMA_AEN
         xcvr14_socket.wire(20, vcc);
         xcvr14_ic = xcvr14_socket.emplace<IC_74S245>();
+        // ~G is grounded and DIR is ~DMA_AEN: U14 turns with DMA_AEN and
+        // nothing else. Neither the 8288 nor the 8237A steers it.
+        xcvr14_ic->set_follow_dir_pin(true);
         // ~DMA_AEN feeds back through DMA chain (U14->~XMEMR->...->U50->~DMA_AEN->U14).
         // Break the DAG cycle by marking DIR as async -- it only changes between bus cycles.
         //xcvr14_ic->declare_async_input(xcvr14_socket.pin_signal(19)->pin());

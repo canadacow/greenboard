@@ -61,9 +61,9 @@ public:
     // The chip's logic. The interpreter passes pins_; compiled DAG code
     // passes a constexpr copy so the pin indices fold to literals.
     __forceinline void eval(const Pins& p) {
-        // Direction is always set externally by the bus controller (8288/8237A)
-        // via set_driving().  We never read the DIR pin -- the controller is the
-        // authority, and driving_ feeds the bidir lambda for correct DAG ordering.
+        // driving_ is settled in dir_ab() before this runs, so the DAG is
+        // ordered for it: from the DIR pin on a pin-driven chip (U14), else
+        // from what the bus controller (8288/8237A) staged with set_driving().
 
         Level buf[8];
         if (driving_ == Driving::A) {
@@ -78,7 +78,8 @@ public:
     }
 
     // Set direction from bus controller (8288/8237A).
-    // This is the sole authority on direction -- the DIR pin is not read.
+    // Ignored on a pin-driven chip (set_follow_dir_pin); otherwise this is
+    // the authority on direction and the DIR pin is not read.
     // Defined inline: reached from the 8288 / 8237A per-cycle logic, which
     // compiled DAG code inlines from headers only.
     void set_driving(Driving driving) {
@@ -103,11 +104,27 @@ private:
 
     enum class Driving driving_ = Driving::None;       // active (read by on_cycle)
     enum class Driving pending_driving_ = Driving::None; // staged (committed by bidir lambda)
+    bool follow_dir_pin_ = false;  // board configuration, set at wiring
 public:
+    // Direction comes from this chip's DIR pin; nothing steers it. For a
+    // transceiver whose ~G is tied Low and whose DIR is a plain board
+    // signal (U14: DIR = ~DMA_AEN).
+    void set_follow_dir_pin(bool on) { follow_dir_pin_ = on; }
+
     // Direction of the paired A/B block (see install()). Inlined by
     // compiled DAG code; the direction lambda calls it with pins_.
     // Has a side effect: commits the staged direction.
     __forceinline BidirDir dir_ab(const Pins& p) {
+        // A pin-driven chip takes its direction from its own DIR pin, as
+        // the real part does: High = A->B, Low = B->A.
+        if (follow_dir_pin_) {
+            Level d = p.dir.level();
+            driving_ = d == Level::High ? Driving::B
+                     : d == Level::Low  ? Driving::A : Driving::None;
+            pending_driving_ = driving_;
+            return driving_ == Driving::A ? BidirDir::Output
+                 : driving_ == Driving::B ? BidirDir::Input : BidirDir::HiZ;
+        }
         // Commit pending direction from bus controller.
         driving_ = pending_driving_;
         if (driving_ == Driving::AIfDir)
