@@ -117,7 +117,6 @@ struct Board {
 
     // Keyboard signals
     Signal kbd_ready{"KBD_READY"};
-    Signal kbd_ack{"KBD_ACK"};
 
     // 8255A PPI signals (Port A = keyboard scancode input, Port B = control output)
     // Indexed by PA bit number (verified against BRD + 8255A datasheet):

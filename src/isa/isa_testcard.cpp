@@ -55,8 +55,9 @@ void ISA_TestCard::on_io_write(uint16_t port, uint8_t val) {
         if (kbd_ready_)
             kbd_ready_->drive(val ? Level::High : Level::Low);
     } else if (port == 0x31D) {
-        if (kbd_ack_)
-            kbd_ack_->drive(Level::High);
+        // A live key, through the same path the UI thread uses.
+        if (keyboard_)
+            keyboard_->inject_key(val);
     } else if (port == 0x300) {
         spdlog::debug("[ISA-TestCard] port 0x300 write: cmd=0x{:02X}", val);
         hfs_execute(val);

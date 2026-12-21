@@ -175,6 +175,7 @@ int main(int argc, char** argv) {
         "post_ram",
         "post_sw1_readback",
         "keyboard",
+        "kbd_live_keys",
         "mov",
         "dma",
         "dma_isa_ram",
@@ -301,14 +302,13 @@ int main(int argc, char** argv) {
     // Keyboard: bypasses U24 serial shift register, drives PA0-PA7 + IRQ1 directly.
     // Armed by test program writing to testcard port 0xFC.
     testcard.set_kbd_ready_signal(&board.kbd_ready);
-    testcard.set_kbd_ack_signal(&board.kbd_ack);
     TestKeyboard keyboard;
     testcard.set_keyboard(&keyboard);
     {
         Signal* pa_ptrs[8];
         for (int i = 0; i < 8; ++i) pa_ptrs[i] = &board.ppi_pa[i];
         keyboard.connect(pa_ptrs, board.irq1, board.ppi_pb[6],
-                         board.ppi_pb[7], board.kbd_ready, board.kbd_ack);
+                         board.ppi_pb[7], board.kbd_ready);
     }
     scheduler.register_callback(&keyboard);
 
@@ -431,14 +431,13 @@ int main(int argc, char** argv) {
         clk_gen->psu_power_off();
         clk_gen->power_off();
 
-        // Power loss: every trace on the board discharges. So do the two
-        // test-bench wires between the test card and the keyboard, which
-        // are not board traces: left High, the next test that arms the
+        // Power loss: every trace on the board discharges. So does the
+        // test-bench wire between the test card and the keyboard, which
+        // is not a board trace: left High, the next test that arms the
         // keyboard gives it no rising edge to see.
         for (auto* sig : all_traces)
             sig->reset();
         board.kbd_ready.reset();
-        board.kbd_ack.reset();
 
         // Check results -- read from DRAM through 74S158 address translation.
         bool pass = true;

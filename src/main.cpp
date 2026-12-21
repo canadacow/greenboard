@@ -211,7 +211,6 @@ static System build_system(const SystemConfig& cfg,
 
     // --- Keyboard ---
     sys.testcard->set_kbd_ready_signal(&sys.board->kbd_ready);
-    sys.testcard->set_kbd_ack_signal(&sys.board->kbd_ack);
     sys.testcard->set_hostfs_root(cfg.hostfs_root);
     sys.keyboard = std::make_unique<TestKeyboard>();
     sys.testcard->set_keyboard(sys.keyboard.get());
@@ -219,8 +218,7 @@ static System build_system(const SystemConfig& cfg,
         Signal* pa_ptrs[8];
         for (int i = 0; i < 8; ++i) pa_ptrs[i] = &sys.board->ppi_pa[i];
         sys.keyboard->connect(pa_ptrs, sys.board->irq1, sys.board->ppi_pb[6],
-                              sys.board->ppi_pb[7], sys.board->kbd_ready,
-                              sys.board->kbd_ack);
+                              sys.board->ppi_pb[7], sys.board->kbd_ready);
     }
     sys.scheduler->register_callback(sys.keyboard.get());
 

@@ -44,10 +44,8 @@ public:
     // Keyboard ready signal: driven High when test program writes to port 0x31C.
     void set_kbd_ready_signal(Signal* sig) { kbd_ready_ = sig; }
 
-    // Keyboard ACK signal: pulsed when IRQ handler writes scancode to port 0x31D.
-    void set_kbd_ack_signal(Signal* sig) { kbd_ack_ = sig; }
-
-    // Keyboard component: port 0x31B enqueues a scancode.
+    // Keyboard component: port 0x31B enqueues a scancode; port 0x31D
+    // injects one as a live key (the UI thread's path).
     void set_keyboard(TestKeyboard* kbd) { keyboard_ = kbd; }
 
     // DMA buffer: test harness preloads data here before starting DMA.
@@ -78,7 +76,6 @@ private:
 
     // Keyboard signals and component (optional)
     Signal* kbd_ready_ = nullptr;
-    Signal* kbd_ack_ = nullptr;
     TestKeyboard* keyboard_ = nullptr;
 
     // HostFS -- shared directory mapped as a DOS drive via redirector TSR.

@@ -212,17 +212,14 @@ irq1_handler:
     in al, PPI_A
     mov bl, al                  ; save scancode in BL
 
-    ; Acknowledge keyboard: toggle PPI Port B bit 7 (real 5150 protocol)
+    ; Acknowledge keyboard: toggle PPI Port B bit 7 (real 5150 protocol).
+    ; This is the only acknowledge; the keyboard sends the next scancode
+    ; once PB7 is back Low.
     in al, PPI_B
     or al, 0x80
     out PPI_B, al
     and al, 0x7F
     out PPI_B, al
-
-    ; Signal testcard that we processed this scancode (port 0x31D).
-    ; TestKeyboard uses this as the definitive ACK to send the next key.
-    mov al, bl
-    card_out 0x31D
 
     mov al, bl                  ; restore scancode
 

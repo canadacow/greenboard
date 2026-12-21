@@ -31,7 +31,7 @@ TestKeyboard::TestKeyboard()
 }
 
 void TestKeyboard::connect(Signal* pa[8], Signal& irq1, Signal& pb6,
-                           Signal& pb7, Signal& ready, Signal& ack) {
+                           Signal& pb7, Signal& ready) {
     for (int i = 0; i < 8; ++i) {
         pins_.pa[i] = pa[i]->pin();
         declare_output(pins_.pa[i]);
@@ -50,24 +50,19 @@ void TestKeyboard::connect(Signal* pa[8], Signal& irq1, Signal& pb6,
     ready.connect(this);
     pins_.ready = ready.pin();
     declare_input(pins_.ready);
-
-    ack.connect(this);
-    pins_.ack = ack.pin();
-    declare_input(pins_.ack);
 }
 
 void TestKeyboard::on_power_on() {
     queue_.clear();
     queue_pos_ = 0;
+    pending_ = 0;
     armed_ = false;
     // Don't drive PA pins on power-on -- leave them for DIP switches.
     // We only start driving PA (Low = idle) after being armed.
     waiting_ack_ = false;
-    deliver_pending_ = false;
     pb6_low_cycles_ = 0;
     reset_delay_ = 0;
     ready_prev_ = Level::HiZ;
-    ack_prev_ = Level::HiZ;
     // 8255 reset tri-states all ports (input mode); the line floats
     // High at its TTL loads until the BIOS programs Port B.
     pb6_prev_ = Level::HiZ;
@@ -78,6 +73,7 @@ void TestKeyboard::on_power_on() {
 
 void TestKeyboard::enqueue(uint8_t scancode) {
     queue_.push_back(scancode);
+    ++pending_;
 }
 
 void TestKeyboard::enqueue_string(const char* text) {
@@ -100,31 +96,17 @@ void TestKeyboard::enqueue_string(const char* text) {
 
 void TestKeyboard::queue_reset_response() {
     queue_.insert(queue_.begin() + static_cast<ptrdiff_t>(queue_pos_), 0xAA);
-}
-
-void TestKeyboard::handle_ack(const char* source) {
-    release_scancode();
-    pins_.irq1.drive(Level::Low);
-    waiting_ack_ = false;
-    deliver_pending_ = true;  // deliver next cycle so PIC sees Low->High edge
+    ++pending_;
 }
 
 void TestKeyboard::deliver_next() {
     if (queue_pos_ >= queue_.size()) {
         return;
     }
-    uint8_t sc = queue_[queue_pos_++];
-    drive_scancode(sc);
+    pa_driven_ = queue_[queue_pos_++];
+    --pending_;
     pins_.irq1.drive(Level::High);
     waiting_ack_ = true;
-}
-
-void TestKeyboard::drive_scancode(uint8_t sc) {
-    pa_driven_ = sc;
-}
-
-void TestKeyboard::release_scancode() {
-    pa_driven_ = 0x00;
 }
 
 void TestKeyboard::inject_key(uint8_t scancode) {
