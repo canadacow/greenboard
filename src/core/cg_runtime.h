@@ -9,10 +9,12 @@
 // The scheduler picks it up at the top of the next cycle and from then on
 // calls it in place of walking the plan.
 //
-// While a new ordering is at the compiler (about a second or two) the
-// scheduler keeps walking the plan as before. Compiled orderings are kept
-// on disk next to the build, keyed by this exact executable and board, so
-// later runs start with them already loaded.
+// While a new ordering is at the compiler (a few seconds) the scheduler
+// keeps walking the plan as before. Each compile holds only the orderings
+// that were new, in its own DLL. They are kept on disk next to the build,
+// keyed by the board and by the contents of every source file they were
+// compiled from, so later runs -- and rebuilds that leave those files
+// alone -- start with them already loaded.
 #pragma once
 #include "gen/cg_iface.h"
 #include <atomic>
@@ -55,7 +57,7 @@ public:
     CgRuntime();
     ~CgRuntime();
 
-    // Load what is already compiled for this executable + board, then start
+    // Load what is already compiled for these sources + board, then start
     // the compile worker. Call once, before the clock runs.
     void start(std::vector<Comp> comps, std::vector<Dir> dirs);
 
@@ -100,14 +102,14 @@ private:
     void worker();
     std::string generate(const Known& perms) const;
     const Table* compile(const Known& perms);
-    const Table* load(const std::filesystem::path& dll);
+    void load_into(Table& t, const std::filesystem::path& dll);
 
     std::vector<Comp> comps_;
     std::vector<Component*> objs_;
     std::vector<cg::Thunk> thunks_;
     std::vector<Dir> dirs_;
     std::vector<void*> dir_fns_, dir_ctxs_;
-    std::filesystem::path dir_;    // cache directory for this exe + board
+    std::filesystem::path dir_;    // cache directory for this board
     int next_ordinal_ = 0;
     int load_seq_ = 0;
 
@@ -115,7 +117,7 @@ private:
     std::atomic<const Table*> pending_{nullptr};    // worker -> clock thread
     std::vector<std::unique_ptr<Table>> tables_;    // keeps every table alive
 
-    Known known_;                                   // every ordering seen so far
+    const Table* latest_ = nullptr;                 // worker's newest table (all DLLs so far)
     std::mutex mu_;
     std::condition_variable cv_;
     std::vector<std::pair<uint64_t, std::vector<int>>> queue_;

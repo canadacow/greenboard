@@ -32,14 +32,12 @@ std::string hex(uint64_t v) {
     return buf;
 }
 
-// Link timestamp of the running executable. Compiled orderings have chip
-// logic inlined into them, so they are only valid for the build that made
-// them; a rebuilt executable gets a fresh cache.
-uint32_t exe_build_stamp() {
-    auto* base = reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr));
-    auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-    return nt->FileHeader.TimeDateStamp;
+// Contents of a file; empty if it cannot be read.
+std::string slurp(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 std::string native(fs::path p) { return p.make_preferred().string(); }
@@ -56,14 +54,30 @@ std::string native(fs::path p) { return p.make_preferred().string(); }
 
 // A compiled ordering inlines chip logic and reads chip objects that this
 // executable laid out. If a header it was compiled from has been edited
-// since the executable was built, the two disagree -- silently. So after
-// every compile, take the exact list of files the compiler read
-// (cl /sourceDependencies) and stop if any is newer than the executable.
-void check_sources_current(const fs::path& deps_json, const fs::path& dll) {
-    std::ifstream in(deps_json, std::ios::binary);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    const std::string j = ss.str();
+// since the executable was built, the two disagree -- silently. So stop
+// if any of the given files is newer than the executable.
+void require_not_newer_than_exe(const std::vector<std::string>& files) {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::error_code ec;
+    const auto built = fs::last_write_time(exe, ec);
+    std::string stale;
+    int count = 0;
+    for (auto& f : files) {
+        const auto t = fs::last_write_time(f, ec);
+        if (ec || t <= built) continue;
+        if (++count <= 8) stale += "\n  " + f;
+    }
+    if (count)
+        fatal(fmt::format("{} source file(s) were edited after this executable was built, so "
+                          "compiled orderings would not match it. Rebuild, then run again.{}",
+                          count, stale));
+}
+
+// The exact list of files the compiler read for one generated source
+// (cl /sourceDependencies).
+std::vector<std::string> read_deps(const fs::path& deps_json) {
+    const std::string j = slurp(deps_json);
     std::vector<std::string> files;
     size_t p = j.find("\"Includes\"");
     if (p != std::string::npos) p = j.find('[', p);
@@ -78,29 +92,40 @@ void check_sources_current(const fs::path& deps_json, const fs::path& dll) {
             files.push_back(f);
         }
     }
-    std::error_code ec;
-    if (files.empty()) {
-        fs::remove(dll, ec);
+    if (files.empty())
         fatal("no include list in " + native(deps_json) +
               "; cannot tell whether the sources match this executable");
-    }
+    return files;
+}
 
-    wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    const auto built = fs::last_write_time(exe, ec);
-    std::string stale;
-    int count = 0;
-    for (auto& f : files) {
-        const auto t = fs::last_write_time(f, ec);
-        if (ec || t <= built) continue;
-        if (++count <= 8) stale += "\n  " + f;
+// The cache's manifest: every file the generated code was compiled from,
+// with a hash of its contents. The cache is valid for any executable built
+// from files with exactly these contents, so a rebuild that leaves the
+// chip headers alone (a UI change, say) keeps its compiled orderings.
+void write_manifest(const fs::path& manifest, const std::vector<std::string>& files) {
+    std::ofstream out(manifest, std::ios::binary);
+    for (auto& f : files)
+        out << hex(fnv(14695981039346656037ull, slurp(f))) << ' ' << f << '\n';
+}
+
+// True when every file in the manifest still has the contents it was
+// compiled from. Stops the process if one was edited after this
+// executable was built (see require_not_newer_than_exe).
+bool manifest_current(const fs::path& manifest) {
+    std::ifstream in(manifest, std::ios::binary);
+    if (!in) return false;
+    std::vector<std::string> files, hashes;
+    for (std::string line; std::getline(in, line);) {
+        const size_t sp = line.find(' ');
+        if (sp == std::string::npos) continue;
+        hashes.push_back(line.substr(0, sp));
+        files.push_back(line.substr(sp + 1));
     }
-    if (count) {
-        fs::remove(dll, ec);
-        fatal(fmt::format("{} source file(s) were edited after this executable was built, so "
-                          "compiled orderings would not match it. Rebuild, then run again.{}",
-                          count, stale));
-    }
+    if (files.empty()) return false;
+    require_not_newer_than_exe(files);
+    for (size_t i = 0; i < files.size(); ++i)
+        if (hex(fnv(14695981039346656037ull, slurp(files[i]))) != hashes[i]) return false;
+    return true;
 }
 
 // Run a .cmd file hidden, at low priority; returns its exit code.
@@ -137,7 +162,10 @@ CgRuntime::~CgRuntime() {
 void CgRuntime::start(std::vector<Comp> comps, std::vector<Dir> dirs) {
     comps_ = std::move(comps);
     dirs_ = std::move(dirs);
-    uint64_t sig = fnv(14695981039346656037ull, "cg-v3:" + std::to_string(exe_build_stamp()));
+    // The cache directory is named for the board (every component's type,
+    // pins and direction logic) and the compiler options. Whether what is
+    // in it still matches the sources is the manifest's job.
+    uint64_t sig = fnv(14695981039346656037ull, "cg-v4:" + slurp(CG_RSP));
     for (auto& c : comps_) {
         objs_.push_back(c.obj);
         thunks_.push_back(c.thunk);
@@ -154,37 +182,42 @@ void CgRuntime::start(std::vector<Comp> comps, std::vector<Dir> dirs) {
     std::error_code ec;
     fs::create_directories(dir_, ec);
 
-    // Drop caches left by other builds or boards, and DLL copies left by
-    // earlier runs (a copy still loaded by a live process just stays).
+    // Drop caches left by other boards, and DLL copies left by earlier
+    // runs (a copy still loaded by a live process just stays).
     for (auto& e : fs::directory_iterator(root, ec))
         if (e.path() != dir_) fs::remove_all(e.path(), ec);
-    int newest = -1;
+    std::vector<int> ordinals;
     for (auto& e : fs::directory_iterator(dir_, ec)) {
         const std::string name = e.path().filename().string();
         if (name.rfind("run_", 0) == 0) { fs::remove(e.path(), ec); continue; }
         int n = -1;
         if (std::sscanf(name.c_str(), "cg_%d.dll", &n) == 1 && e.path().extension() == ".dll")
-            newest = (std::max)(newest, n);
+            ordinals.push_back(n);
     }
-    next_ordinal_ = newest + 1;
+    std::sort(ordinals.begin(), ordinals.end());
 
-    if (newest >= 0) {
-        const fs::path stem = dir_ / ("cg_" + std::to_string(newest));
-        Known known;
-        std::ifstream in(stem.string() + ".txt");
-        for (std::string line; std::getline(in, line);) {
-            std::istringstream ls(line);
-            uint64_t perm;
-            if (!(ls >> perm)) continue;
-            std::vector<int> order;
-            for (int i; ls >> i;) order.push_back(i);
-            known[perm] = std::move(order);
-        }
-        table_ = load(stem.string() + ".dll");
-        known_ = std::move(known);
-        spdlog::info("[CG] {} compiled permutations loaded from cache", table_->perms.size());
+    const auto t0 = std::chrono::steady_clock::now();
+    if (ordinals.empty() || !manifest_current(dir_ / "manifest.txt")) {
+        // Nothing usable: no DLLs, or they were compiled from sources that
+        // have since changed. Empty the directory, manifest included, so
+        // the next compile records the sources it really used.
+        if (!ordinals.empty())
+            spdlog::info("[CG] sources changed since the cached orderings were compiled; cache cleared");
+        for (auto& e : fs::directory_iterator(dir_, ec)) fs::remove(e.path(), ec);
+        ordinals.clear();
     }
-    if (!table_) spdlog::info("[CG] nothing compiled yet for this build; compiling as the machine runs");
+    if (!ordinals.empty()) {
+        // Each DLL holds the orderings of one compile; later ones win.
+        auto t = std::make_unique<Table>();
+        for (int n : ordinals) load_into(*t, dir_ / ("cg_" + std::to_string(n) + ".dll"));
+        next_ordinal_ = ordinals.back() + 1;
+        tables_.push_back(std::move(t));
+        table_ = latest_ = tables_.back().get();
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        spdlog::info("[CG] {} compiled permutations loaded from cache ({} DLLs, {:.0f} ms)",
+                     table_->perms.size(), ordinals.size(), ms);
+    }
+    if (!table_) spdlog::info("[CG] nothing compiled yet for these sources; compiling as the machine runs");
 
     thread_ = std::thread([this] { worker(); });
 }
@@ -211,12 +244,15 @@ void CgRuntime::worker() {
             if (stop_) return;
             batch.swap(queue_);
         }
-        for (auto& [perm, order] : batch) known_[perm] = std::move(order);
-        pending_.store(compile(known_), std::memory_order_release);
+        // Only the new orderings go to the compiler; what is already
+        // compiled stays in the DLLs it came from.
+        Known fresh;
+        for (auto& [perm, order] : batch) fresh[perm] = std::move(order);
+        pending_.store(compile(fresh), std::memory_order_release);
     }
 }
 
-// One translation unit: every known permutation as a straight-line
+// One translation unit: each given permutation as a straight-line
 // function. Chips that opted in with BENCH_CG_PINS are inlined with their
 // pin indices as constexpr data; everything else is called by thunk.
 std::string CgRuntime::generate(const Known& perms) const {
@@ -287,12 +323,6 @@ const CgRuntime::Table* CgRuntime::compile(const Known& perms) {
     const std::string s = native(stem);
     {
         std::ofstream(s + ".cpp", std::ios::binary) << generate(perms);
-        std::ofstream txt(s + ".txt", std::ios::binary);
-        for (auto& [perm, order] : perms) {
-            txt << perm;
-            for (int idx : order) txt << ' ' << idx;
-            txt << '\n';
-        }
         std::ofstream cmd(s + ".cmd", std::ios::binary);
         cmd << "@echo off\r\n"
             << "call \"" << native(CG_VCVARS) << "\" >nul 2>&1\r\n"
@@ -313,17 +343,36 @@ const CgRuntime::Table* CgRuntime::compile(const Known& perms) {
         fatal(fmt::format("compiling {} permutations failed (exit {}); full log: {}.log{}",
                           perms.size(), rc, s, errors));
     }
-    check_sources_current(s + ".deps.json", s + ".dll");
-    const Table* t = load(s + ".dll");
+    // The DLL is only kept if it was compiled from the sources this
+    // executable was built from. The first compile into an empty cache
+    // records what those sources were.
+    const std::vector<std::string> deps = read_deps(s + ".deps.json");
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const auto built = fs::last_write_time(exe, ec);
+    for (auto& f : deps) {
+        const auto ft = fs::last_write_time(f, ec);
+        if (!ec && ft > built) { fs::remove(s + ".dll", ec); break; }
+    }
+    require_not_newer_than_exe(deps);
+    if (!fs::exists(dir_ / "manifest.txt", ec)) write_manifest(dir_ / "manifest.txt", deps);
+
+    // New table: everything compiled so far plus this DLL.
+    auto t = latest_ ? std::make_unique<Table>(*latest_) : std::make_unique<Table>();
+    load_into(*t, s + ".dll");
+    tables_.push_back(std::move(t));
+    latest_ = tables_.back().get();
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    spdlog::info("[CG] compiled {} permutations in {:.1f} s", perms.size(), secs);
-    return t;
+    spdlog::info("[CG] compiled {} permutations in {:.1f} s ({} in all)", perms.size(), secs,
+                 latest_->perms.size());
+    return latest_;
 }
 
-// Load a compiled DLL and hand it this board's objects. Each load uses a
-// private copy of the file, so a second machine built in the same process
-// (save-state load) gets its own instance and never shares globals.
-const CgRuntime::Table* CgRuntime::load(const fs::path& dll) {
+// Load a compiled DLL, hand it this board's objects, and add its
+// orderings to `t`. Each load uses a private copy of the file, so a second
+// machine built in the same process (save-state load) gets its own
+// instance and never shares globals.
+void CgRuntime::load_into(Table& t, const fs::path& dll) {
     std::error_code ec;
     const fs::path copy = dir_ / ("run_" + std::to_string(GetCurrentProcessId()) + "_" +
                                   hex(reinterpret_cast<uintptr_t>(this)) + "_" +
@@ -338,11 +387,9 @@ const CgRuntime::Table* CgRuntime::load(const fs::path& dll) {
     init_fn(objs_.data(), thunks_.data(), SignalPool::levels, dir_fns_.data(), dir_ctxs_.data());
     int count = 0;
     const cg::Entry* entries = table_fn(&count);
-    auto t = std::make_unique<Table>();
-    t->select = select_fn;
-    for (int i = 0; i < count; ++i) t->perms[entries[i].perm] = entries[i];
-    tables_.push_back(std::move(t));
-    return tables_.back().get();
+    // Every DLL carries the same selection function; one is enough.
+    if (!t.select) t.select = select_fn;
+    for (int i = 0; i < count; ++i) t.perms[entries[i].perm] = entries[i];
 }
 
 }  // namespace bench
