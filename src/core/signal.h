@@ -16,13 +16,17 @@ class Scheduler;
 // construction. drive() writes directly, level() reads directly.
 struct SignalPool {
     static constexpr int MAX_SIGNALS = 512;
-#ifdef BENCH_CG_DLL
-    // Inside a compiled-DAG DLL (core/cg_runtime.h) the pool lives in the
-    // host executable; cg_init points this at it.
-    static inline Level* levels = nullptr;
-#else
-    alignas(64) static Level levels[MAX_SIGNALS];
-#endif
+    // The pool sits at a fixed address below 2 GB, reserved at startup
+    // (signal.cpp). Every pin access, in the executable and in the
+    // compiled-DAG DLLs alike, is then an absolute address with the slot
+    // folded in: no base pointer to load, nothing to reload after a write.
+    static constexpr uintptr_t POOL_ADDR = 0x60000000;
+    // Not a pointer variable: the compiler loads one of those from memory
+    // on each use. This empty object converts to the constant address.
+    struct Base {
+        __forceinline operator Level*() const { return reinterpret_cast<Level*>(POOL_ADDR); }
+    };
+    static constexpr Base levels{};
     static const char* names[MAX_SIGNALS];
     static int count;
 

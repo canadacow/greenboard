@@ -115,7 +115,7 @@ protected:
     void on_cycle(Fiber /*caller*/) override { eval(pins_); }
 
 private:
-    void on_reset(const Pins& p) {
+    __forceinline void on_reset(const Pins& p) {
         // Reset: all ports set to input mode, all latches cleared
         control_ = 0x9B;
         latch_a_ = 0;
@@ -140,7 +140,7 @@ private:
 
     }
 
-    void on_bus_write(const Pins& p) {
+    __forceinline void on_bus_write(const Pins& p) {
         uint8_t data = read_data(p);
         bool a0 = p.a0.level() == Level::High;
         bool a1 = p.a1.level() == Level::High;
@@ -205,7 +205,7 @@ private:
         }
     }
 
-    void on_bus_read(const Pins& p) {
+    __forceinline void on_bus_read(const Pins& p) {
         bool a0 = p.a0.level() == Level::High;
         bool a1 = p.a1.level() == Level::High;
         int port = (a1 ? 2 : 0) | (a0 ? 1 : 0);

@@ -153,7 +153,7 @@ private:
     // Bus write
     // =========================================================================
 
-    void handle_write(const Pins& p) {
+    __forceinline void handle_write(const Pins& p) {
         uint8_t data = 0;
         for (int i = 0; i < 8; ++i) {
             if (p.data[i].level() == Level::High)
@@ -175,7 +175,7 @@ private:
     // Bus read
     // =========================================================================
 
-    void handle_read(const Pins& p) {
+    __forceinline void handle_read(const Pins& p) {
         bool a0 = p.a0.level() == Level::High;
         bool a1 = p.a1.level() == Level::High;
         int addr = (a1 ? 2 : 0) | (a0 ? 1 : 0);
@@ -421,7 +421,7 @@ private:
     // Helpers
     // =========================================================================
 
-    uint32_t decrement(uint32_t val, bool bcd) {
+    __forceinline uint32_t decrement(uint32_t val, bool bcd) {
         if (!bcd)
             return val - 1;
         if (val == 0) return 0x9999;

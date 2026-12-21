@@ -232,7 +232,7 @@ public:
     }
 
 private:
-    void on_reset(const Pins& p) {
+    __forceinline void on_reset(const Pins& p) {
         command_ = 0;
         status_ = 0;
         temp_ = 0;
@@ -264,7 +264,7 @@ private:
 
     }
 
-    void on_bus_write(const Pins& p) {
+    __forceinline void on_bus_write(const Pins& p) {
         uint8_t data = read_data(p);
         // Read A0-A3 for register select
         uint8_t reg = 0;
@@ -297,8 +297,7 @@ private:
                     ch_[ch].base_count = (ch_[ch].base_count & 0x00FF) | (data << 8);
                     ch_[ch].current_count = (ch_[ch].current_count & 0x00FF) | (data << 8);
                     if (ch == 2)
-                        spdlog::info("[8237A] CH2 count programmed: {} ({} bytes)",
-                                     ch_[ch].current_count, ch_[ch].current_count + 1);
+                        log_ch2_count(ch);
                 }
                 flip_flop_ = !flip_flop_;
                 break;
@@ -351,7 +350,7 @@ private:
         }
     }
 
-    void on_bus_read(const Pins& p) {
+    __forceinline void on_bus_read(const Pins& p) {
         uint8_t reg = 0;
         for (int i = 0; i < 4; ++i) {
             if (p.a[i].level() == Level::High)
@@ -402,7 +401,7 @@ private:
         }
     }
 
-    void evaluate_dreq(const Pins& p) {
+    __forceinline void evaluate_dreq(const Pins& p) {
         if (disabled_ || state_ != State::SI) return;
 
         // Datasheet p.6: "HRQ will go inactive and the 8237A will wait for
@@ -444,7 +443,7 @@ private:
     //   S4  -- deassert strobes, update addr/count, TC check, release or loop
     // ---------------------------------------------------------------------------
 
-    void on_clk_falling(const Pins& p) {
+    __forceinline void on_clk_falling(const Pins& p) {
         // Deassert EOP from previous cycle
         if (eop_pending_) {
             p.eop.drive(Level::High);
@@ -836,7 +835,14 @@ private:
         // evaluate_dreq() won't re-request until HLDA is Low.
     }
 
-    void drive_data(const Pins& p, uint8_t value) {
+    // Kept out of line so the formatting machinery stays out of the
+    // force-inlined chip logic.
+    __declspec(noinline) void log_ch2_count(int ch) {
+        spdlog::info("[8237A] CH2 count programmed: {} ({} bytes)",
+                     ch_[ch].current_count, ch_[ch].current_count + 1);
+    }
+
+    __forceinline void drive_data(const Pins& p, uint8_t value) {
         for (int i = 0; i < 8; ++i) {
             p.db[i].drive((value >> i) & 1 ? Level::High : Level::Low);
         }
@@ -855,7 +861,7 @@ private:
         a_driving_ = false;
     }
 
-    uint8_t read_data(const Pins& p) const {
+    __forceinline uint8_t read_data(const Pins& p) const {
         uint8_t val = 0;
         for (int i = 0; i < 8; ++i) {
             if (p.db[i].level() == Level::High)

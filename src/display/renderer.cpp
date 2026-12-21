@@ -2381,7 +2381,7 @@ void DxState::render_memory_viewer() {
 
 void DxState::render_bus_analyzer() {
     const auto& bp = *bus_probe;
-    const auto* L = SignalPool::levels;
+    const Level* L = SignalPool::levels;
 
     // Helper: read N contiguous levels as hex value (High=1 bit set)
     auto bus_hex = [&](int base, int n) -> uint32_t {

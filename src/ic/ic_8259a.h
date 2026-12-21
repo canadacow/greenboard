@@ -144,11 +144,7 @@ public:
         if (rising && edge_triggered_) {
             irr_ |= rising;
             if (rising & (1 << 6)) {
-                spdlog::info("[8259A] IRQ6 edge -> IRR={:02X} IMR={:02X} ISR={:02X} masked={} "
-                             "blocked_by_isr={}",
-                             irr_, imr_, isr_,
-                             (imr_ & (1 << 6)) ? 1 : 0,
-                             (isr_ & ((1 << 6) - 1)) ? 1 : 0);
+                log_irq6_edge();
             }
             evaluate_int(p);
         }
@@ -178,7 +174,7 @@ private:
     // Initialization state machine
     enum class InitState { Ready, WaitICW2, WaitICW3, WaitICW4 };
 
-    void on_bus_write(const Pins& p) {
+    __forceinline void on_bus_write(const Pins& p) {
         uint8_t data = read_data(p);
         bool a0 = p.a0.level() == Level::High;
 
@@ -284,7 +280,7 @@ private:
         }
     }
 
-    void on_bus_read(const Pins& p) {
+    __forceinline void on_bus_read(const Pins& p) {
         if (!initialized_) return;
         bool a0 = p.a0.level() == Level::High;
 
@@ -292,7 +288,7 @@ private:
         drive_data(p, val);
     }
 
-    void on_inta_falling(const Pins& p) {
+    __forceinline void on_inta_falling(const Pins& p) {
         if (!initialized_) return;
 
         inta_count_++;
@@ -301,7 +297,7 @@ private:
             inta_level_ = highest_priority_irq(irr_ & ~imr_);
             if (inta_level_ >= 0) {
                 if (inta_level_ == 6)
-                    spdlog::info("[8259A] INTA: acknowledging IRQ6, vector={:02X}", vector_base_ | 6);
+                    log_irq6_ack();
                 isr_ |= (1 << inta_level_);
                 irr_ &= ~(1 << inta_level_);
                 p.intr.drive(Level::Low);
@@ -322,7 +318,7 @@ private:
         }
     }
 
-    void evaluate_int(const Pins& p) {
+    __forceinline void evaluate_int(const Pins& p) {
         if (!initialized_) return;
 
         uint8_t pending = irr_ & ~imr_;
@@ -332,17 +328,36 @@ private:
             int svc = highest_priority_irq(isr_);
             if (svc < 0 || req < svc) {
                 if (req == 6) {
-                    spdlog::info("[8259A] INTR=High for IRQ6 (ISR={:02X} svc={})", isr_, svc);
+                    log_irq6_intr(svc);
                 }
                 p.intr.drive(Level::High);
                 return;
             }
             if (req == 6) {
-                spdlog::info("[8259A] IRQ6 blocked by ISR: ISR={:02X} svc={} req={}", isr_, svc, req);
+                log_irq6_blocked(svc, req);
             }
         }
 
         p.intr.drive(Level::Low);
+    }
+
+    // Log statements live in their own never-inlined functions so the
+    // formatting machinery stays out of the force-inlined chip logic.
+    __declspec(noinline) void log_irq6_edge() {
+        spdlog::info("[8259A] IRQ6 edge -> IRR={:02X} IMR={:02X} ISR={:02X} masked={} "
+                     "blocked_by_isr={}",
+                     irr_, imr_, isr_,
+                     (imr_ & (1 << 6)) ? 1 : 0,
+                     (isr_ & ((1 << 6) - 1)) ? 1 : 0);
+    }
+    __declspec(noinline) void log_irq6_ack() {
+        spdlog::info("[8259A] INTA: acknowledging IRQ6, vector={:02X}", vector_base_ | 6);
+    }
+    __declspec(noinline) void log_irq6_intr(int svc) {
+        spdlog::info("[8259A] INTR=High for IRQ6 (ISR={:02X} svc={})", isr_, svc);
+    }
+    __declspec(noinline) void log_irq6_blocked(int svc, int req) {
+        spdlog::info("[8259A] IRQ6 blocked by ISR: ISR={:02X} svc={} req={}", isr_, svc, req);
     }
 
     __forceinline void drive_data(const Pins& p, uint8_t value) {

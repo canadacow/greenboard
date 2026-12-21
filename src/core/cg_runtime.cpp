@@ -6,6 +6,7 @@
 #include "gen/cg_chips.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -165,7 +166,7 @@ void CgRuntime::start(std::vector<Comp> comps, std::vector<Dir> dirs) {
     // The cache directory is named for the board (every component's type,
     // pins and direction logic) and the compiler options. Whether what is
     // in it still matches the sources is the manifest's job.
-    uint64_t sig = fnv(14695981039346656037ull, "cg-v4:" + slurp(CG_RSP));
+    uint64_t sig = fnv(14695981039346656037ull, "cg-v5:" + slurp(CG_RSP));
     for (auto& c : comps_) {
         objs_.push_back(c.obj);
         thunks_.push_back(c.thunk);
@@ -267,16 +268,31 @@ std::string CgRuntime::generate(const Known& perms) const {
       << "template<class T, class P> __forceinline auto ev(T* o, const P& p, void* f, int)\n"
       << "    -> decltype(o->eval(p, f)) { return o->eval(p, f); }\n"
       << "template<class T, class P> __forceinline void ev(T* o, const P& p, void*, long) { o->eval(p); }\n\n";
+    // Each chip's function carries the chip's name (U52-74S00 -> U52_74S00)
+    // so a profiler's per-line view of an ordering reads as a chip list.
+    // The index is appended only when two chips would share a name.
+    std::vector<std::string> fn(n);
+    std::map<std::string, int> uses;
+    for (int i = 0; i < n; ++i) {
+        std::string s;
+        for (char ch : comps_[i].name)
+            s += (std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_');
+        if (s.empty() || std::isdigit(static_cast<unsigned char>(s[0]))) s = "_" + s;
+        fn[i] = s;
+        ++uses[s];
+    }
+    for (int i = 0; i < n; ++i)
+        if (uses[fn[i]] > 1) fn[i] += "_" + std::to_string(i);
     for (int i = 0; i < n; ++i) {
         const Comp& c = comps_[i];
         f << "// " << c.name << "\n";
         if (!c.is_pins) {
-            f << "__forceinline void c" << i << "(void* f) { D[" << i << "](O[" << i << "], f); }\n";
+            f << "__forceinline void " << fn[i] << "(void* f) { D[" << i << "](O[" << i << "], f); }\n";
             continue;
         }
         f << "using T" << i << " = " << c.type << ";\n"
           << "constexpr T" << i << "::Pins P" << i << " = {" << c.pins << "};\n"
-          << (c.noinline ? "__declspec(noinline) void c" : "__forceinline void c") << i
+          << (c.noinline ? "__declspec(noinline) void " : "__forceinline void ") << fn[i]
           << "(void* f) { ev(static_cast<T" << i << "*>(O[" << i << "]), P" << i << ", f, 0); }\n";
     }
     // Permutation selection: each block's direction, in scheduler order.
@@ -297,7 +313,7 @@ std::string CgRuntime::generate(const Known& perms) const {
     f << "    return perm;\n}\n\n";
     for (auto& [perm, order] : perms) {
         f << "void perm_" << perm << "(void* f) {\n";
-        for (int idx : order) f << "    c" << idx << "(f);\n";
+        for (int idx : order) f << "    " << fn[idx] << "(f);\n";
         f << "}\n";
     }
     f << "\nconst cg::Entry table[] = {\n";
@@ -310,7 +326,7 @@ std::string CgRuntime::generate(const Known& perms) const {
       << "extern \"C\" __declspec(dllexport) uint64_t cg_select() { return select(); }\n\n"
       << "extern \"C\" __declspec(dllexport) void cg_init(bench::Component* const* comps,\n"
       << "        const cg::Thunk* thunks, void* levels, void* const* dir_fns, void* const* dir_ctxs) {\n"
-      << "    bench::SignalPool::levels = static_cast<bench::Level*>(levels);\n"
+      << "    (void)levels;  // the pool is at a fixed address (core/signal.h)\n"
       << "    for (int i = 0; i < " << n << "; ++i) { O[i] = comps[i]; D[i] = thunks[i]; }\n"
       << "    for (int i = 0; i < " << nd << "; ++i) { DF[i] = reinterpret_cast<DirF>(dir_fns[i]); DC[i] = dir_ctxs[i]; }\n"
       << "}\n";

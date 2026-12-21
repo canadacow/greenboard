@@ -4,11 +4,35 @@
 #include <cassert>
 #include <spdlog/spdlog.h>
 
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <cstdio>
+#include <cstdlib>
+
+// The pool must exist before any Signal in any other file is constructed,
+// so this file's initializers run ahead of the ordinary ones.
+#pragma warning(disable: 4073)
+#pragma init_seg(lib)
+
 namespace bench {
 
 // --- SignalPool ---
 
-alignas(64) Level SignalPool::levels[MAX_SIGNALS] = {};
+// Reserve the pool at its fixed address (see signal.h). The memory comes
+// back zeroed, which is Level::HiZ. If the address is taken, stop.
+static struct PoolReserve {
+    PoolReserve() {
+        void* want = reinterpret_cast<void*>(SignalPool::POOL_ADDR);
+        void* got = VirtualAlloc(want, SignalPool::MAX_SIGNALS,
+                                 MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (got != want) {
+            std::fprintf(stderr, "FATAL: cannot reserve the signal pool at %p (error %lu)\n",
+                         want, GetLastError());
+            std::exit(1);
+        }
+    }
+} pool_reserve_;
+
 const char* SignalPool::names[MAX_SIGNALS] = {};
 int SignalPool::count = 1;  // slot 0 reserved as dummy (reads HiZ, writes vanish)
 uint64_t SignalPool::power_rails[PW] = {};
